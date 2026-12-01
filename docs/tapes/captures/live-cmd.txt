@@ -37,4 +37,4 @@
       │                                                                                                                                          │
       ╰─────────────────────── j/k move  gg/G ends  C-d/C-u half  C-f/C-b page  1-9 count  / search  n/N next  q/Esc quit ───────────────────────╯
   TERMINAL 󰈚 opentui-nvim                                                                                                      󰉋  proj   1/137
-:ShellcheckMd 2086
+shellcheck-md: fetching SC2086

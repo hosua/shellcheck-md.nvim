@@ -7,7 +7,7 @@ vim.o.termguicolors = true
 vim.cmd "runtime plugin/shellcheck-md.lua"
 vim.cmd "runtime plugin/opentui.lua"
 require("opentui").setup { auto_build = false }
-require("shellcheck-md").setup { cache = vim.env.SCMD_CACHE }
+require("shellcheck-md").setup {}
 local fallback_hit = false
 vim.keymap.set(
   "n",

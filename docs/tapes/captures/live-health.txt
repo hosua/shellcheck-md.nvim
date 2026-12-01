@@ -5,18 +5,18 @@
    3
    4 shellcheck-md
    5 - ✅ OK Neovim 0.12.6+v0.12.6
-   6 - loaded from /tmp/tmp.jtr3Kgrhny/config/nvim/submodules/shellcheck-md.nvim/lua/shellcheck-md/init.lua
+   6 - loaded from /tmp/tmp.uYm6RVikgn/config/nvim/submodules/shellcheck-md.nvim/lua/shellcheck-md/init.lua
    7 - ✅ OK plenary.nvim found
-   8 - ✅ OK curl found (checks that a code exists before rendering)
-   9
-  10 shellcheck-md: opentui.nvim
-  11 - ✅ OK opentui.nvim found
-  12 - ✅ OK binary /tmp/tmp.jtr3Kgrhny/config/nvim/submodules/opentui.nvim/bin/opentui-nvim
-  13 - details: :checkhealth opentui
-  14
-  15 shellcheck-md: cache
-  16 - cache dir /tmp/tmp.jtr3Kgrhny/cache/nvim/shellcheck-md
-  17
+   8
+   9 shellcheck-md: opentui.nvim
+  10 - ✅ OK opentui.nvim found
+  11 - ✅ OK binary /tmp/tmp.uYm6RVikgn/config/nvim/submodules/opentui.nvim/bin/opentui-nvim
+  12 - details: :checkhealth opentui
+  13
+  14 shellcheck-md: cache
+  15 - cache dir /tmp/tmp.uYm6RVikgn/data/shellcheck-md: 1 page cached
+  16
+
 
 
 

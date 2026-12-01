@@ -46,8 +46,10 @@ function M.gx(fallback)
 end
 
 --- Show the page for a ShellCheck code (`SC2086`, `sc2086` or `2086`).
+--- `opts.refresh` fetches the page again instead of using the cache.
 --- @param code string|number
-function M.open(code)
+--- @param opts? { refresh: boolean|nil }
+function M.open(code, opts)
   local norm = rules.normalize_code(code)
   if not norm then
     vim.notify(
@@ -61,7 +63,7 @@ function M.open(code)
     vim.notify("shellcheck-md: no rule turns " .. norm .. " into a URL", vim.log.levels.ERROR)
     return
   end
-  require("shellcheck-md.view").show(url, norm)
+  require("shellcheck-md.view").show(url, norm, opts)
 end
 
 return M

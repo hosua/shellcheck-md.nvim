@@ -19,7 +19,6 @@ local M = {}
 ---@class ShellcheckMdSource
 ---@field pattern string Lua pattern on the URL; a match means "render in Neovim".
 ---@field title? string|fun(...: string): string Format string (one %s per capture) or function giving the window title.
----@field known? boolean When true the url is checked for existence (HTTP 200, no redirect) before it is rendered.
 
 --- Matched against the diagnostic code, so anchor the pattern (^...$).
 --- These run before the server's own codeDescription.href, so a rule here
@@ -43,7 +42,7 @@ M.word_rules = {
 --- URLs rendered inside Neovim. Anything else opens with vim.ui.open.
 ---@type ShellcheckMdSource[]
 M.sources = {
-  { pattern = "^https://www%.shellcheck%.net/wiki/(SC%d+)$", title = "%s", known = true },
+  { pattern = "^https://www%.shellcheck%.net/wiki/(SC%d+)$", title = "%s" },
 }
 
 ---@param rule ShellcheckMdRule
@@ -140,9 +139,10 @@ function M.word_url(line, col, ft)
   return nil
 end
 
---- The render-in-Neovim source for a URL, with its title.
+--- The render-in-Neovim source for a URL, with its title and its name (the first
+--- capture, which names the cache file: `SC2086` -> SC2086.md).
 --- @param url string
---- @return ShellcheckMdSource|nil source, string|nil title
+--- @return ShellcheckMdSource|nil source, string|nil title, string|nil name
 function M.source_for(url)
   for _, source in ipairs(M.sources) do
     local captures = { url:match(source.pattern) }
@@ -156,7 +156,7 @@ function M.source_for(url)
       else
         title = url
       end
-      return source, title
+      return source, title, captures[1]
     end
   end
   return nil

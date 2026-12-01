@@ -17,14 +17,6 @@
 
 
 
-           ▙
-           ▎▎
-           ▐▌
-            ▉
-            ▐▏
-             ▌
-
-              ▏
 
 
 
@@ -32,8 +24,16 @@
 
 
 
-shellcheck-md: no network: could not reach www.shellcheck.net
-shellcheck-md: no network: could not reach www.shellcheck.net
+
+
+
+
+
+
+
+
+shellcheck-md: could not reach www.shellcheck.net: ECONNREFUSED: Unable to connect
+shellcheck-md: could not reach www.shellcheck.net: ECONNREFUSED: Unable to connect
 https://www.shellcheck.net/wiki/SC2086
 1: Open in browser
 2: Dismiss

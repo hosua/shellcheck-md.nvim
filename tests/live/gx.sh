@@ -2,6 +2,8 @@
 # Live check: the user's real config (copied to a throwaway XDG_CONFIG_HOME so the
 # real checkout is untouched) with shellcheck-md wired the intended way:
 #   lazy spec { "hosua/shellcheck-md.nvim", dev = true, cmd = { "ShellcheckMd" }, opts = {} }
+# The page cache is $XDG_DATA_HOME/shellcheck-md/SC####.md; XDG_DATA_HOME is the throwaway
+# $LIVE_TMP/data, so ~/.local/share/shellcheck-md is never read or written.
 #   gx = function() require("shellcheck-md").gx(default_gx)() end
 # Needs network for the render checks. Not run by CI or gates.sh without --live.
 set -u
@@ -69,14 +71,31 @@ smoke_type ':ShellcheckMd 2086'; smoke_keys Enter; sleep 9; cap cmd
 chk smoke_expect 'Double quote to prevent globbing'
 chk smoke_expect 'q/Esc quit'
 chk smoke_reject 'E[0-9]+:'
+# the miss wrote a plain code-named file into the throwaway XDG_DATA_HOME (never ~/.local/share)
+CACHE="$LIVE_TMP/data/shellcheck-md"
+chk test -s "$CACHE/SC2086.md"
+chk grep -q 'ShellCheck Wiki' "$CACHE/SC2086.md"
+chk test "$(ls "$CACHE")" = "SC2086.md"
 # viewer keys: half page, search, then quit
 smoke_keys C-d; chk smoke_expect '[0-9]+/[0-9]+'
 close_float
 chk smoke_reject 'Double quote to prevent globbing'
+# a hit renders the file on disk without fetching: edit it, open again
+printf '# HAND-EDITED-MARK\n' > "$CACHE/SC2086.md"
+smoke_type ':ShellcheckMd 2086'; smoke_keys Enter; sleep 3
+chk smoke_expect 'HAND-EDITED-MARK'
+close_float
+# refresh fetches again and replaces the edit
+smoke_type ':ShellcheckMd refresh 2086'; smoke_keys Enter; sleep 9
+chk smoke_expect 'Double quote to prevent globbing'
+chk smoke_reject 'HAND-EDITED-MARK'
+chk grep -q 'ShellCheck Wiki' "$CACHE/SC2086.md"
+close_float
 # health works once the plugin is loaded
 smoke_type ':checkhealth shellcheck-md'; smoke_keys Enter; sleep 3; cap health
 chk smoke_expect 'opentui.nvim found'
 chk smoke_expect 'plenary.nvim found'
+chk smoke_expect 'page(s)? cached'
 smoke_type ':e t.sh'; smoke_keys Enter
 # 2. gx on SC2086 inside the disable comment (line 2)
 smoke_type '2G'; smoke_type '/SC2086'; smoke_keys Enter; smoke_type 'gx'; sleep 7; cap gx-word
@@ -94,6 +113,7 @@ chk smoke_reject 'ShellCheck Wiki'
 # 5. unknown code explains and offers the browser
 smoke_type ':ShellcheckMd 9999'; smoke_keys Enter; sleep 6; cap unknown
 chk smoke_expect 'no page for this code'
+chk test ! -e "$CACHE/SC9999.md"
 chk smoke_expect 'Open in browser'
 smoke_type 1; smoke_keys Enter; sleep 1   # choose "Open in browser" -> stub records the url
 chk grep -q 'shellcheck.net/wiki/SC9999' "$LIVE_OPENED"
@@ -109,12 +129,13 @@ chk smoke_expect 'binary|does not exist'
 chk smoke_reject 'stack traceback'
 smoke_stop
 
-# 7. no network (dead proxy): curl pre-check fails, message names the host
+# 7. no network (dead proxy): the fetch job fails, message names the host
 : > "$LIVE_OPENED"
-rm -rf "$LIVE_TMP/cache/nvim/shellcheck-md"
+rm -rf "$CACHE"
 SCMD_ENV="https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9" start t.sh
 smoke_type ':ShellcheckMd 2086'; smoke_keys Enter; sleep 6; cap nonet
-chk smoke_expect 'no network|could not reach'
+chk smoke_expect 'could not reach'
+chk test ! -e "$CACHE/SC2086.md"
 chk smoke_reject 'stack traceback'
 smoke_stop
 live_teardown

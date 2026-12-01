@@ -6,7 +6,7 @@ It replaces the config's `lua/configs/gx.lua`. The fetching, HTML to markdown co
 
 ## Install
 
-Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11, `curl`, and a built opentui.nvim (needs `bun`).
+Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11 and a built opentui.nvim (needs `bun`). The binary does the fetching, so there is no `curl` dependency.
 
 ```lua
 -- lua/plugins/shellcheck-md.lua
@@ -44,12 +44,22 @@ vim.keymap.set("n", "gx", require("shellcheck-md").gx(default_gx), { desc = "Ope
 
 A ShellCheck wiki URL is rendered in a float (title centered, key legend in the bottom border, `q` closes). Any other URL opens in the browser.
 
+## How a page gets on screen
+
+In this order, every time:
+
+1. **Cache path:** `$XDG_DATA_HOME/shellcheck-md/SC2086.md` (`~/.local/share/shellcheck-md/` when `XDG_DATA_HOME` is unset). Plain code-named files; change the directory with `data_dir`.
+2. **Hit:** straight to step 4. Pages you have read work offline.
+3. **Miss:** a background job runs `opentui-nvim html2md --url https://www.shellcheck.net/wiki/SC2086 --redirects=same-origin` (no float). On success the markdown is written to the cache atomically (temp file, rename). On failure the one-line stderr is turned into a message and the browser is offered.
+4. **Render:** `opentui-nvim md view --file <cache file>`, OpenTUI's Markdown component in a centered float (title `SC2086`, key legend in the bottom border, `q`/`Esc` closes).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `:ShellcheckMd {code}` | Show the wiki page for `SC2086`, `sc2086` or `2086`. Completes the codes of this buffer's diagnostics. |
 | `:ShellcheckMd` | The same, for the ShellCheck code under the cursor. |
+| `:ShellcheckMd refresh {code}` or `:ShellcheckMd! {code}` | Fetch the page again, replace the cached file, then show it. A failed refresh keeps the old page. |
 
 ## Lua API
 
@@ -64,16 +74,19 @@ scmd.add_source { pattern = "^https://example%.org/docs/(%w+)$", title = "%s" } 
 ```
 
 - Rules turn text into a URL: `pattern` (captures fill `url`), `url` (format string or function), optional `source` (diagnostics only) and `ft`.
-- A *source* says a URL is rendered in Neovim; `known = true` checks with `curl` that the page exists first. Add more sources (devdocs later) without touching the handler.
+- A *source* says a URL is rendered in Neovim; its first capture names the cache file (`SC2086` becomes `SC2086.md`). Add more sources (devdocs later) without touching the handler.
 
 ## Failure paths
 
-Each one says why, then offers "Open in browser" (turn off with `offer_browser = false`).
+Each one says why (in the message and in the prompt under it), then offers "Open in browser" (turn off with `offer_browser = false`). Nothing is cached after a failure.
 
-- opentui.nvim is not installed.
-- The binary is missing (checked with opentui's `ensure` before opening) or the viewer exits non-zero (no network, or a redirect to another host: opentui refuses those by default).
-- `curl` cannot reach the site: "no network".
-- The code does not exist: shellcheck.net redirects it to GitHub, which the viewer would render happily, so unknown codes are caught with a `curl` status check before rendering. A cached page skips the check, so pages you have read work offline.
+| Where | stderr / cause | Message |
+|---|---|---|
+| fetch | `redirected (302) to <other host>` (shellcheck.net sends unknown codes to GitHub) | no page for this code |
+| fetch | `could not fetch ...: ECONNREFUSED` and other network errors | could not reach www.shellcheck.net: <cause> |
+| fetch | empty output, unwritable data dir | the page converted to nothing, could not write <file> |
+| render | viewer exits non-zero | the viewer exited with code N |
+| any | opentui.nvim missing, or `ensure` says the binary is not built | explained, with `:OpenTUI build` |
 
 ## Configuration
 
@@ -84,30 +97,27 @@ require("shellcheck-md").setup {
   notify = true,
   -- Map gx in normal mode (keeps the previous gx as the fallback).
   map_gx = false,
-  -- Where opentui's `md view --url` caches rendered pages. nil = <stdpath cache>/shellcheck-md.
-  cache = nil,
-  -- Ask the site with curl whether the code exists before rendering an uncached page.
-  check_code = true,
-  -- Seconds curl waits for that check.
-  check_timeout = 8,
+  -- Where fetched pages are kept, one SC####.md per code.
+  -- nil = $XDG_DATA_HOME/shellcheck-md (~/.local/share/shellcheck-md when XDG_DATA_HOME is unset).
+  data_dir = nil,
   -- After a failure, offer to open the page in the browser instead.
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
   float = { width = nil, height = nil },
-  -- Extra flags for `opentui-nvim md view`, e.g. { select = { "main" } }.
+  -- Extra flags for `opentui-nvim md view` (see opentui.argv).
   view_flags = {},
 }
 ```
 
 ## Health
 
-`:checkhealth shellcheck-md` checks plenary, curl, opentui.nvim and its binary (details: `:checkhealth opentui`).
+`:checkhealth shellcheck-md` checks plenary, opentui.nvim and its binary (details: `:checkhealth opentui`), and shows the cache directory with how many pages are cached.
 
 ## Development
 
 ```bash
 make test         # headless specs (rule resolution, gx priority, failure paths with a stubbed opentui)
-make integration  # against the real opentui binary, throwaway XDG tree
-make smoke        # real nvim under tmux with a cached fixture page, no network
+make integration  # real opentui binary + a local http server: miss writes the file, hit skips the fetch, redirect and refused-connection messages
+make smoke        # real nvim under tmux with a seeded $XDG_DATA_HOME/shellcheck-md/SC2086.md, no network
 make check        # stylua --check
 ```

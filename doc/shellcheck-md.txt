@@ -5,7 +5,8 @@ CONTENTS                                              *shellcheck-md*
 
 On a ShellCheck code, gx renders the wiki page in a float through
 opentui.nvim. Other URLs open in the browser; unmatched text falls back to
-the previous gx. The README has the full reference:
+the previous gx. Pages are cached as $XDG_DATA_HOME/shellcheck-md/SC####.md
+(fetched once with opentui-nvim html2md, rendered with md view --file). The README has the full reference:
 https://github.com/hosua/shellcheck-md.nvim
 
 ==============================================================================
@@ -14,6 +15,10 @@ COMMANDS                                              *shellcheck-md-commands*
 :ShellcheckMd {code}                                  *:ShellcheckMd*
         Show the wiki page for SC2086, sc2086 or 2086. With no argument,
         uses the code under the cursor.
+
+:ShellcheckMd refresh {code}                          *:ShellcheckMd-refresh*
+:ShellcheckMd! {code}
+        Fetch the page again, replace the cached file, then show it.
 
 ==============================================================================
 LUA API                                               *shellcheck-md-api*

@@ -106,9 +106,10 @@ end)
 
 describe("sources", function()
   it("claims shellcheck wiki pages with the code as title", function()
-    local s, title = rules.source_for "https://www.shellcheck.net/wiki/SC2086"
+    local s, title, name = rules.source_for "https://www.shellcheck.net/wiki/SC2086"
     ok(s)
     eq("SC2086", title)
+    eq("SC2086", name)
   end)
   it("leaves other urls to the browser", function()
     eq(nil, rules.source_for "https://example.com/SC2086")

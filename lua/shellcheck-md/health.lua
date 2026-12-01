@@ -18,11 +18,6 @@ function M.check()
   else
     h.error("plenary.nvim is missing", { "add it to the plugin's lazy `dependencies`" })
   end
-  if vim.fn.executable "curl" == 1 then
-    h.ok "curl found (checks that a code exists before rendering)"
-  else
-    h.warn("curl is not on PATH", { "unknown codes will be rendered as whatever the site redirects to" })
-  end
 
   h.start "shellcheck-md: opentui.nvim"
   local ok, opentui = pcall(require, "opentui")
@@ -43,7 +38,13 @@ function M.check()
   h.info "details: :checkhealth opentui"
 
   h.start "shellcheck-md: cache"
-  h.info("cache dir " .. vim.fn.fnamemodify(require("shellcheck-md.config").cache_dir(), ":~"))
+  local dir = require("shellcheck-md.config").data_dir()
+  local n = require("shellcheck-md.view").count_cached()
+  h.info(("cache dir %s: %d page%s cached"):format(vim.fn.fnamemodify(dir, ":~"), n, n == 1 and "" or "s"))
+  local probe = vim.fn.isdirectory(dir) == 1 and dir or vim.fn.fnamemodify(dir, ":h")
+  if vim.fn.isdirectory(probe) == 1 and vim.fn.filewritable(probe) ~= 2 then
+    h.error(probe .. " is not writable", { "set data_dir to a writable directory" })
+  end
 end
 
 return M

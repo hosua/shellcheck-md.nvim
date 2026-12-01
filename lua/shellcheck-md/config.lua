@@ -8,18 +8,14 @@ M.defaults = {
   notify = true,
   -- Map gx in normal mode (keeps the previous gx as the fallback).
   map_gx = false,
-  -- Where opentui's `md view --url` caches rendered pages. nil = <stdpath cache>/shellcheck-md.
-  cache = nil,
-  -- Before rendering a page that is not cached, ask the site with curl whether the code exists
-  -- (shellcheck.net redirects unknown codes to GitHub). Off = always try to render.
-  check_code = true,
-  -- Seconds curl waits for that check.
-  check_timeout = 8,
+  -- Where fetched pages are kept, one SC####.md per code. nil = $XDG_DATA_HOME/shellcheck-md
+  -- (~/.local/share/shellcheck-md when XDG_DATA_HOME is unset).
+  data_dir = nil,
   -- After a failure, offer to open the page in the browser instead.
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
   float = { width = nil, height = nil },
-  -- Extra flags for `opentui-nvim md view` (see opentui.argv), e.g. { select = { "main" } }.
+  -- Extra flags for `opentui-nvim md view` (see opentui.argv).
   view_flags = {},
 }
 
@@ -32,7 +28,7 @@ local function unknown_keys(user, defaults, prefix, out)
     local path = prefix .. tostring(k)
     if k == "view_flags" or k == "float" then
       -- free-form tables
-    elseif defaults[k] == nil and not (k == "cache") then
+    elseif defaults[k] == nil and not (k == "data_dir") then
       out[#out + 1] = path
     elseif type(v) == "table" and type(defaults[k]) == "table" and not vim.islist(defaults[k]) then
       unknown_keys(v, defaults[k], path .. ".", out)
@@ -58,10 +54,17 @@ function M.get()
   return resolved or M.resolve()
 end
 
---- Cache directory for rendered pages.
+--- Directory holding the fetched pages: the `data_dir` option, else
+--- $XDG_DATA_HOME/shellcheck-md, else ~/.local/share/shellcheck-md. Pure.
 --- @return string
-function M.cache_dir()
-  return M.get().cache or (vim.fn.stdpath "cache" .. "/shellcheck-md")
+function M.data_dir()
+  local set = M.get().data_dir
+  if set and set ~= "" then
+    return (vim.fn.expand(set):gsub("/+$", ""))
+  end
+  local xdg = vim.env.XDG_DATA_HOME
+  local base = (xdg and xdg ~= "") and xdg or ((vim.env.HOME or vim.uv.os_homedir()) .. "/.local/share")
+  return (base:gsub("/+$", "")) .. "/shellcheck-md"
 end
 
 return M
