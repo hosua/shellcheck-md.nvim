@@ -4,9 +4,11 @@
 
 It replaces the config's `lua/configs/gx.lua`. The fetching, HTML to markdown conversion and the viewer are the compiled binary of [opentui.nvim](https://github.com/hosua/opentui.nvim); this plugin is the rules and the glue.
 
+![gx on SC2086 opens the page in a float](docs/media/gx.gif)
+
 ## Install
 
-Private repo: lazy.nvim loads the local checkout, and only clones from GitHub (which needs `gh auth setup-git`) when the checkout is missing. Needs Neovim >= 0.11 and a built opentui.nvim (needs `bun`). The binary does the fetching, so there is no `curl` dependency.
+Private repo: lazy.nvim loads the local checkout. A clone from GitHub needs `gh auth setup-git`. Needs Neovim >= 0.11 and a built opentui.nvim (needs `bun`). The binary does the fetching, so there is no `curl` dependency.
 
 ```lua
 -- lua/plugins/shellcheck-md.lua
@@ -15,16 +17,18 @@ return {
     "hosua/shellcheck-md.nvim",
     dev = true,
     cmd = { "ShellcheckMd" },
-    keys = { { "gx", desc = "Open docs for diagnostic/rule match, else URI under cursor" } },
     dependencies = {
       { "hosua/opentui.nvim", dev = true },
-      { "hosua/popup.nvim", dev = true },
+      { "hosua/popup.nvim", dev = true, lazy = true },
       "nvim-lua/plenary.nvim",
     },
     opts = {},
   },
 }
 ```
+
+- `cmd` loads the plugin for `:ShellcheckMd`.
+- Your `gx` map loads it too. The map requires the plugin, so the spec needs no `keys` entry.
 
 The plugin does not touch `gx` unless you ask (`map_gx = true`). Otherwise wire it yourself, keeping the previous mapping as the fallback:
 
@@ -34,7 +38,13 @@ local default_gx = vim.fn.maparg("gx", "n", false, true).callback
 vim.keymap.set("n", "gx", require("shellcheck-md").gx(default_gx), { desc = "Open docs for diagnostic/rule match, else URI under cursor" })
 ```
 
-## What gx does, in order
+## Usage
+
+Put the cursor on a ShellCheck code and press `gx`. The page opens in a float. `j/k` scroll, `q` or `Esc` closes.
+
+![gx on SC2086 in a deploy.sh buffer](docs/media/gx.png)
+
+### What gx does, in order
 
 - A diagnostic under the cursor with a doc URL.
 - A word rule match under the cursor (`SC2086` in `# shellcheck disable=SC2086`).
@@ -42,7 +52,7 @@ vim.keymap.set("n", "gx", require("shellcheck-md").gx(default_gx), { desc = "Ope
 - A diagnostic anywhere on the line (shellcheck often marks just `$@`).
 - Neovim's `gx` on whatever is there.
 
-A ShellCheck wiki URL is rendered in a float (title centered, key legend in the bottom border, `q` closes). Any other URL opens in the browser.
+A ShellCheck wiki URL is rendered in a float (title centered, key legend in the bottom border, `q` or `Esc` closes). Any other URL opens in the browser.
 
 ## How a page gets on screen
 
@@ -52,6 +62,8 @@ In this order, every time:
 2. **Hit:** straight to step 4. Pages you have read work offline.
 3. **Miss:** a background job runs `opentui-nvim html2md --url https://www.shellcheck.net/wiki/SC2086 --redirects=same-origin` (no float). On success the markdown is written to the cache atomically (temp file, rename). On failure the one-line stderr is turned into a message and the browser is offered.
 4. **Render:** `opentui-nvim md view --file <cache file>`, OpenTUI's Markdown component in a centered float (title `SC2086`, key legend in the bottom border, `q`/`Esc` closes).
+
+Only the cache file is kept. It is safe to delete by hand: any `SC####.md` (the next `gx` fetches it again) and leftover `SC####.md.tmp.<pid>` files.
 
 ## Commands
 
@@ -76,16 +88,17 @@ scmd.add_source { pattern = "^https://example%.org/docs/(%w+)$", title = "%s" } 
 - Rules turn text into a URL: `pattern` (captures fill `url`), `url` (format string or function), optional `source` (diagnostics only) and `ft`.
 - A *source* says a URL is rendered in Neovim; its first capture names the cache file (`SC2086` becomes `SC2086.md`). Add more sources (devdocs later) without touching the handler.
 
-## Failure paths
+## Troubleshooting
 
-Each one says why (in the message and in the prompt under it), then offers "Open in browser" (turn off with `offer_browser = false`). Nothing is cached after a failure.
+Start with `:checkhealth shellcheck-md`. Each failure below says why (in the message and in the prompt under it), then offers "Open in browser" (turn off with `offer_browser = false`). Nothing is cached after a failure.
 
 | Where | stderr / cause | Message |
 |---|---|---|
 | fetch | `redirected (302) to <other host>` (shellcheck.net sends unknown codes to GitHub) | no page for this code |
 | fetch | `could not fetch ...: ECONNREFUSED` and other network errors | could not reach www.shellcheck.net: <cause> |
-| fetch | empty output, unwritable data dir | the page converted to nothing, could not write <file> |
-| render | viewer exits non-zero | the viewer exited with code N |
+| fetch | empty output | the page converted to nothing |
+| fetch | cache file cannot be written | could not write <file>: <cause> |
+| render | viewer exits non-zero | the viewer exited with code N (see :checkhealth shellcheck-md; the cached page is <file>) |
 | any | opentui.nvim missing, or `ensure` says the binary is not built | explained, with `:OpenTUI build` |
 
 ## Configuration
@@ -108,6 +121,10 @@ require("shellcheck-md").setup {
   view_flags = {},
 }
 ```
+
+## Highlight groups
+
+The plugin defines no highlight groups. The float, its title and its key legend use the groups from popup.nvim and opentui.nvim.
 
 ## Health
 
