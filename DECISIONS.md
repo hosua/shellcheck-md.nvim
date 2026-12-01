@@ -1,0 +1,14 @@
+# Decisions
+
+- **Rules ported verbatim from `lua/configs/gx.lua`.** Same tables, same priority order, same cursor logic; only the last step changed (render in nvim vs `vim.ui.open`). The specs port the old behaviour case by case.
+- **Sources are a third rule table.** A URL is rendered in Neovim when a `sources` entry matches it (Lua pattern), otherwise `vim.ui.open`. Adding devdocs later means one `add_source`, no handler change.
+- **gx is not mapped by default.** The config owns its mappings; `map_gx = true` is the opt-in.
+- **No float code here.** Window, title and legend come from `opentui.open`, which uses popup.nvim.
+- **Missing binary goes through `opentui.ensure`.** `opentui.open` returns silently when `ensure` fails, so `view.lua` asks `ensure` first and a "no" becomes our message plus the browser offer (opentui has already notified why).
+- **The owner's design: cache first, fetch as a job, render a file (2026-12-01).** The page lives at `$XDG_DATA_HOME/shellcheck-md/SC####.md`, a plain code-named file in the data dir (not stdpath cache, not a hash). A miss runs `html2md --url ... --redirects=same-origin` as a non-UI job, so Lua gets stdout and stderr; `md view` only ever gets `--file`. This replaced the curl pre-check, which is deleted along with `check_code`, `check_timeout` and the curl health line.
+- **Stderr is the error channel.** `view.explain` maps the binary's one line: `redirected (...) ... another host` is "no page for this code" (shellcheck.net sends unknown codes to GitHub), `could not fetch ...: <cause>` is "could not reach <host>: <cause>" (the trailing Bun hint sentence is dropped), anything else is passed through. It is a pure function with its own specs.
+- **Atomic writes.** The page is written to `SC####.md.tmp.<pid>` and renamed, so a crash or a second nvim never leaves a half page that later counts as a hit. An empty file counts as a miss. A failed `refresh` keeps the old page.
+- **Cache names come from the source.** The first capture of a source pattern names the file; characters outside `[%w._-]` become `_`, so a source cannot write outside the data dir.
+- **No trimming flags needed.** `html2md` output for the wiki is already clean, so no `--main`/`--select`. `view_flags` passes extra flags to `md view`.
+- **Missing binary goes through `opentui.ensure`.** `opentui.open` and `run` need the binary; `ensure` is asked first so a "no" becomes our message plus the browser offer (opentui has already notified why).
+- **Tests.** Specs stub opentui (ensure/argv/run/open), `vim.ui.*` and `vim.notify`: paths, stderr mapping, atomic write, miss/hit/refresh flow. Integration uses the real binary against a local python http server (200, cross-host 302, 404/refused) with only `opentui.open` stubbed. The smoke renders a seeded data-dir page in tmux, and a dead proxy proves the no-network message and that nothing is cached.
