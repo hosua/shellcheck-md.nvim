@@ -1,0 +1,40 @@
+   󰈚 health:    󰅖        t.sh      󰅖        d.sh      󰅖                                                                        󰐕  TABS  1  2     󰅖
+  3 #!/usr/bin/env bash
+  2 # shellcheck disable=SC2086
+  1 echo $1
+  4 # see https://example.com/page for more
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+shellcheck-md: the site has no page for this code (HTTP 302)
+https://www.shellcheck.net/wiki/SC9999
+1: Open in browser
+2: Dismiss
+Type number and <Enter> or click with the mouse (q or empty cancels): 1
+https://www.shellcheck.net/wiki/SC9999
+shellcheck-md: "banana" is not a ShellCheck code (expected SC1234 or 1234)
+Press ENTER or type command to continue

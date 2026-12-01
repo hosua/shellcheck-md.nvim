@@ -1,0 +1,40 @@
+   󰈚 health:    󰅖                                                                                                                󰐕  TABS  1  2     󰅖
+  1
+   1 ==============================================================================
+   2 shellcheck-md:                                                              ✅
+   3
+   4 shellcheck-md
+   5 - ✅ OK Neovim 0.12.6+v0.12.6
+   6 - loaded from /tmp/tmp.pD6Jkq4X9d/config/nvim/submodules/shellcheck-md.nvim/lua/shellcheck-md/init.lua
+   7 - ✅ OK plenary.nvim found
+   8 - ✅ OK curl found (checks that a code exists before rendering)
+   9
+  10 shellcheck-md: opentui.nvim
+  11 - ✅ OK opentui.nvim found
+  12 - ✅ OK binary /tmp/tmp.pD6Jkq4X9d/config/nvim/submodules/opentui.nvim/bin/opentui-nvim
+  13 - details: :checkhealth opentui
+  14
+  15 shellcheck-md: cache
+  16 - cache dir /tmp/tmp.pD6Jkq4X9d/cache/nvim/shellcheck-md
+  17
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  NORMAL 󰈚 health:                                                                                                               󰉋  proj   1/1
+checkhealth: checks done

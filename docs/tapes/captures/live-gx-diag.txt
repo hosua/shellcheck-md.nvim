@@ -1,0 +1,40 @@
+   󰈚 health:    󰅖        t.sh      󰅖        d.sh      󰅖                                                                        󰐕  TABS  1  2     󰅖
+  1 #!/usr/bin/env bash
+I 2 ec╭───────────────────────────────────────────────────────────────── SC2086 ─────────────────────────────────────────────────────────────────╮
+      │ SC2086                                                                                                                               0%  │
+      │ SC2086 – ShellCheck Wiki                                                                                                                █│
+      │                                                                                                                                         █│
+      │ See this page on GitHub (https://github.com/koalaman/shellcheck/wiki/SC2086)                                                            █│
+      │                                                                                                                                         █│
+      │ Sitemap (https://www.shellcheck.net/wiki/index.html)                                                                                    █│
+      │                                                                                                                                         █│
+      │ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── █│
+      │                                                                                                                                         █│
+      │ Double quote to prevent globbing and word splitting.                                                                                    █│
+      │                                                                                                                                         █│
+      │ Problematic code:                                                                                                                        │
+      │                                                                                                                                          │
+      │ echo $1                                                                                                                                  │
+      │ for i in $*; do :; done # this one and the next one also apply to expanding arrays.                                                      │
+      │ for i in $@; do :; done                                                                                                                  │
+      │                                                                                                                                          │
+      │ Correct code:                                                                                                                            │
+      │                                                                                                                                          │
+      │ echo "$1"                                                                                                                                │
+      │ for i in "$@"; do :; done # or, 'for i; do'                                                                                              │
+      │                                                                                                                                          │
+      │ Rationale                                                                                                                                │
+      │                                                                                                                                          │
+      │ The first code looks like "print the first argument". It's actually "Split the first argument by IFS (spaces, tabs and line feeds).      │
+      │ Expand each of them as if it was a glob. Join all the resulting strings and filenames with spaces. Print the result."                    │
+      │                                                                                                                                          │
+      │ The second one looks like "iterate through all arguments". It's actually "join all the arguments by the first character of IFS (space),  │
+      │ split them by IFS and expand each of them as globs, and iterate on the resulting list". The third one skips the joining part.            │
+      │                                                                                                                                          │
+      │ Quoting variables prevents word splitting and glob expansion, and prevents the script from breaking when input contains spaces, line     │
+      │ feeds, glob characters and such.                                                                                                         │
+      │                                                                                                                                          │
+      │                                                                                                                                          │
+      ╰─────────────────────── j/k move  gg/G ends  C-d/C-u half  C-f/C-b page  1-9 count  / search  n/N next  q/Esc quit ───────────────────────╯
+  TERMINAL 󰈚 opentui-nvim                                                                                                      󰉋  proj   1/137
+:e d.sh
