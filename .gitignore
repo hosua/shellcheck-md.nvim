@@ -1,0 +1,5 @@
+*.tmp
+.luarc.json
+doc/tags
+.tests/
+.memory/MEMORY.db*
