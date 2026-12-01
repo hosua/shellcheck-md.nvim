@@ -52,7 +52,15 @@ echo $1
 # see https://example.com/page for more
 EOF
 
-cap() { smoke_screen > "$HERE/../../docs/tapes/captures/live-$1.txt"; }
+# Text screens go to the throwaway dir; LIVE_CAPTURE=1 refreshes the committed
+# copies in docs/tapes/captures/, with the per-run temp paths replaced.
+cap() {
+  local out="$LIVE_TMP/live-$1.txt"
+  smoke_screen > "$out"
+  if [ "${LIVE_CAPTURE:-0}" = 1 ]; then
+    sed -E "s#$LIVE_TMP#<tmp>#g; s#/tmp/tmp\.[A-Za-z0-9]+#<tmp>#g" "$out" > "$HERE/../../docs/tapes/captures/live-$1.txt"
+  fi
+}
 printf '#!/usr/bin/env bash\necho $1\n' > "$LIVE_PROJ/d.sh"
 
 start() { # env assignments for nvim come in $SCMD_ENV (space separated)
