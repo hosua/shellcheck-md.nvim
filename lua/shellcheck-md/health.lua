@@ -28,7 +28,7 @@ function M.check()
   local ok, opentui = pcall(require, "opentui")
   if not ok then
     return h.error("opentui.nvim is missing", {
-      'add "hosua/opentui.nvim" to the lazy `dependencies`',
+      'add { "hosua/opentui.nvim", dev = true } to the lazy `dependencies`',
       "without it, ShellCheck pages open in the browser after you confirm",
     })
   end

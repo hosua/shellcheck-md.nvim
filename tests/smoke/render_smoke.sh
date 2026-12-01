@@ -31,7 +31,7 @@ smoke_expect 'SC2086'
 smoke_expect 'Double quote to prevent globbing'
 smoke_expect 'FIXTURE-ONLY-TEXT'
 smoke_expect 'j/k move'
-smoke_expect 'q quit'
+smoke_expect 'q/Esc quit'
 smoke_reject 'E[0-9]+:'
 smoke_keys q
 sleep 0.5

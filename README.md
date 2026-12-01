@@ -16,7 +16,11 @@ return {
     dev = true,
     cmd = { "ShellcheckMd" },
     keys = { { "gx", desc = "Open docs for diagnostic/rule match, else URI under cursor" } },
-    dependencies = { "hosua/opentui.nvim", "hosua/popup.nvim", "nvim-lua/plenary.nvim" },
+    dependencies = {
+      { "hosua/opentui.nvim", dev = true },
+      { "hosua/popup.nvim", dev = true },
+      "nvim-lua/plenary.nvim",
+    },
     opts = {},
   },
 }
@@ -67,7 +71,7 @@ scmd.add_source { pattern = "^https://example%.org/docs/(%w+)$", title = "%s" } 
 Each one says why, then offers "Open in browser" (turn off with `offer_browser = false`).
 
 - opentui.nvim is not installed.
-- The binary is missing or the viewer exits non-zero (no network).
+- The binary is missing (checked with opentui's `ensure` before opening) or the viewer exits non-zero (no network, or a redirect to another host: opentui refuses those by default).
 - `curl` cannot reach the site: "no network".
 - The code does not exist: shellcheck.net redirects it to GitHub, which the viewer would render happily, so unknown codes are caught with a `curl` status check before rendering. A cached page skips the check, so pages you have read work offline.
 

@@ -22,11 +22,15 @@ function M.fail(reason, url)
   if not config.get().offer_browser then
     return
   end
-  vim.ui.select({ "Open in browser", "Dismiss" }, { prompt = url }, function(choice)
-    if choice == "Open in browser" then
-      M.browser(url)
+  vim.ui.select(
+    { "Open in browser", "Dismiss" },
+    { prompt = "shellcheck-md: " .. reason .. "\n" .. url },
+    function(choice)
+      if choice == "Open in browser" then
+        M.browser(url)
+      end
     end
-  end)
+  )
 end
 
 --- @param url string
@@ -86,22 +90,35 @@ local function launch(url, title, label)
   end
   local cfg = config.get()
   local flags = vim.tbl_extend("force", { url = url, title = title, cache = config.cache_dir() }, cfg.view_flags)
-  local called, err = pcall(opentui.open, opentui.argv("md view", flags), {
-    title = label ~= "" and label or title,
-    width = cfg.float.width,
-    height = cfg.float.height,
-    on_exit = function(code)
-      if code ~= 0 then
-        M.fail(
-          ("the viewer exited with code %d (no network, or the binary failed: see :checkhealth shellcheck-md)"):format(
-            code
-          ),
-          url
-        )
-      end
-    end,
-  })
-  if not called then
+  -- opentui.open returns silently when the binary cannot be built or found, so ask first and
+  -- turn a "no" into a message with the browser offer. opentui has already said why on its own.
+  local asked, err = pcall(opentui.ensure, function(ready, why)
+    if not ready then
+      return M.fail(
+        "the opentui binary is not available" .. (why and (": " .. tostring(why)) or "") .. " (run :OpenTUI build)",
+        url
+      )
+    end
+    local called, oerr = pcall(opentui.open, opentui.argv("md view", flags), {
+      title = label ~= "" and label or title,
+      width = cfg.float.width,
+      height = cfg.float.height,
+      on_exit = function(code)
+        if code ~= 0 then
+          M.fail(
+            ("the viewer exited with code %d (no network, a redirect to another host, or a binary failure: see :checkhealth shellcheck-md)"):format(
+              code
+            ),
+            url
+          )
+        end
+      end,
+    })
+    if not called then
+      M.fail("could not start the viewer: " .. tostring(oerr), url)
+    end
+  end)
+  if not asked then
     M.fail("could not start the viewer: " .. tostring(err), url)
   end
 end

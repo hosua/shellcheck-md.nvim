@@ -19,6 +19,12 @@ local function stub()
     argv = function(sub, flags)
       return { sub, flags }
     end,
+    ensure = function(cb)
+      if env.binary_missing then
+        return cb(false)
+      end
+      cb(true)
+    end,
     open = function(args, opts)
       env.opened[#env.opened + 1] = { args = args, opts = opts }
     end,
@@ -142,6 +148,28 @@ describe("failure paths", function()
     view.load_opentui = real
     ok(ok_)
     ok(env.notes[1][1]:find "opentui.nvim is not installed", vim.inspect(env.notes))
+    eq(1, #env.selects)
+  end)
+
+  case("a missing binary is explained with the browser offer, no traceback", function()
+    env.binary_missing = true
+    env.choose = "Open in browser"
+    local ok_, err = pcall(sc.open, "SC2086")
+    ok(ok_, tostring(err))
+    eq({}, env.opened)
+    ok(env.notes[1][1]:find "binary is not available", vim.inspect(env.notes))
+    ok(env.selects[1].prompt:find "binary is not available", "the reason stays on screen in the prompt")
+    ok(env.notes[1][1]:find "OpenTUI build")
+    eq({ URL }, env.browser)
+  end)
+
+  case("an ensure that throws is reported, not raised", function()
+    package.loaded.opentui.ensure = function()
+      error "boom"
+    end
+    local ok_ = pcall(sc.open, "SC2086")
+    ok(ok_)
+    ok(env.notes[1][1]:find "could not start the viewer", vim.inspect(env.notes))
     eq(1, #env.selects)
   end)
 

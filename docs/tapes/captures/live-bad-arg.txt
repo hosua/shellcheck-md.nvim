@@ -29,7 +29,7 @@
 
 
 
-
+shellcheck-md: the site has no page for this code (HTTP 302)
 shellcheck-md: the site has no page for this code (HTTP 302)
 https://www.shellcheck.net/wiki/SC9999
 1: Open in browser
