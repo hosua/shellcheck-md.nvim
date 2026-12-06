@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # gx on SC2086 and :ShellcheckMd in a real nvim: the page (a seeded $XDG_DATA_HOME/shellcheck-md/SC2086.md, no network) is
 # rendered in the opentui float with the title centered in the top border and the viewer's
-# key legend in the bottom border; q closes it; plain text falls back. Needs tmux and the
+# key legend in the bottom border; q closes it; plain text falls back; with no binary gx opens the browser. Needs tmux and the
 # built opentui binary; skipped with a message when the binary is not built.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,6 +20,7 @@ cat > "$tmp/c/nvim/init.lua" <<LUA
 dofile("$root/tests/smoke/init.lua")
 LUA
 printf 'echo $1 # shellcheck disable=SC2086\nplain text here\n' > "$tmp/t.sh"
+cp "$tmp/t.sh" "$tmp/t2.sh"   # the first nvim's swap file would stop a second one on t.sh
 
 smoke_start 120 40 env SCMD_ROOT="$root" https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" XDG_STATE_HOME="$tmp/s" XDG_CACHE_HOME="$tmp/x" nvim "$tmp/t.sh"
 # gx with the cursor on the code in the comment
@@ -29,7 +30,7 @@ sleep 2
 smoke_expect 'SC2086'
 smoke_expect 'Double quote to prevent globbing'
 smoke_expect 'FIXTURE-ONLY-TEXT'
-smoke_expect 'j/k move'
+smoke_expect 'j k move'
 smoke_expect 'q/Esc quit'
 smoke_reject 'E[0-9]+:'
 smoke_keys q
@@ -64,6 +65,18 @@ smoke_keys ":bd" Enter
 # a bad code says why
 smoke_keys ":ShellcheckMd hello" Enter
 smoke_expect 'not a ShellCheck code'
+smoke_stop
+# no binary: gx opens the wiki URL in the browser (vim.ui.open, recorded here), no prompt, no window
+smoke_start 120 40 env SCMD_ROOT="$root" SCMD_BIN="$tmp/no-such-opentui-nvim" SCMD_OPENED="$tmp/opened" XDG_CONFIG_HOME="$tmp/c" XDG_DATA_HOME="$tmp/d" XDG_STATE_HOME="$tmp/s" XDG_CACHE_HOME="$tmp/x" nvim "$tmp/t2.sh"
+smoke_keys 1 G '$' h h h
+smoke_keys g x
+sleep 2
+smoke_expect 'no opentui binary'
+smoke_expect 'is missing'
+smoke_reject 'Double quote to prevent globbing'
+smoke_reject 'Open in browser'
+grep -qx 'https://www.shellcheck.net/wiki/SC2086' "$tmp/opened" || { echo "  FAIL  the wiki URL was not opened in the browser"; smoke_screen; exit 1; }
+echo "  ok    no binary: the wiki URL went to the browser"
 smoke_stop
 smoke_rmdir "$tmp"
 echo "render smoke: ok"
