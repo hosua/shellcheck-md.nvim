@@ -12,10 +12,12 @@ if [ ! -x "$core/bin/opentui-nvim" ]; then
   echo "skipping: the opentui-nvim binary was not found (build opentui.nvim, or set OPENTUI_DIR)"
   exit 0
 fi
-if ! grep -q "app_mdview" "$core/lua/opentui/features.lua" 2>/dev/null; then
-  echo "skipping: this opentui.nvim has no app_mdview"
-  exit 0
-fi
+for flag in app_mdview mdview_search_highlight ensure_why; do
+  if ! grep -q "$flag" "$core/lua/opentui/features.lua" 2>/dev/null; then
+    echo "skipping: this opentui.nvim has no $flag"
+    exit 0
+  fi
+done
 # shellcheck disable=SC2034
 LIVE_ISOLATE="base46"
 # shellcheck source=/dev/null
@@ -77,6 +79,20 @@ chk smoke_expect '→'
 chk smoke_expect '⏎ follow'
 smoke_type 'o'; sleep 1
 chk grep -q 'shellcheck.net/wiki/SC2086' "$LIVE_OPENED"
+echo "== a committed search colours its matches (bold, their own colour, readable) in three themes"
+smoke_type '/glob expansion'; smoke_keys Enter; sleep 1
+match() { # the match's colours in three themes
+  local theme bg rgb
+  for theme in catppuccin ashes one_light; do
+    rx "luaeval('(function() require(\"nvconfig\").base46.theme=\"$theme\"; require(\"base46\").load_all_highlights(); return 1 end)()')" >/dev/null
+    sleep 1
+    bg=$(rx "luaeval('require(\"opentui.theme\").resolve().tokens.bg')")
+    rgb=$(printf '%d,%d,%d' "0x${bg:1:2}" "0x${bg:3:2}" "0x${bg:5:2}")
+    echo "  match / $theme"
+    tmux -L "$SMOKE_SOCK" capture-pane -p -e | python3 -I "$root/tests/live/screen_match.py" "$core" "$rgb" "glob expansion" || fail=1
+  done
+}
+match
 echo "== contrast in three themes"
 contrast "SC2086"
 echo "== q closes it"
