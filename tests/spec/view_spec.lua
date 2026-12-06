@@ -102,7 +102,13 @@ local function stub()
   env.saved =
     { opentui = view.load_opentui, ui = view.load_ui, select = vim.ui.select, open = vim.ui.open, notify = vim.notify }
   env.run_result = { stdout = "# SC2086\n\nbody" }
+  env.features = { app_mdview = true }
+  env.bin_calls = 0
   local fake = {
+    bin = function()
+      env.bin_calls = env.bin_calls + 1
+      return "/no/such/opentui-nvim"
+    end,
     argv = function(sub, flags)
       return { sub, flags }
     end,
@@ -121,7 +127,7 @@ local function stub()
     end,
   }
   local fake_ui = {
-    features = { app_mdview = not env.old_core },
+    features = env.features,
     app = function(spec)
       if env.app_throws then
         error "boom"
@@ -374,7 +380,7 @@ describe("failure paths", function()
     local note = env.notes[1]
     eq(vim.log.levels.WARN, note[2])
     ok(note[1]:find "no opentui binary", vim.inspect(env.notes))
-    ok(note[1]:find "OpenTUI build" and note[1]:find "could not be built", vim.inspect(env.notes))
+    ok(note[1]:find "OpenTUI build" and note[1]:find "is missing", vim.inspect(env.notes))
   end)
 
   case("ensure's why reaches the message", function()
@@ -383,6 +389,34 @@ describe("failure paths", function()
     sc.open "SC2086"
     ok(env.notes[1][1]:find "bun is not installed", vim.inspect(env.notes))
     eq({ URL }, env.browser)
+  end)
+
+  case("a core that says why (ensure_why) is believed: no lookup of the binary", function()
+    env.binary_missing = true
+    env.features.ensure_why = true
+    env.why = "the binary /x/opentui-nvim does not exist. Run :OpenTUI build"
+    sc.open "SC2086"
+    ok(env.notes[1][1]:find "the binary /x/opentui%-nvim does not exist", vim.inspect(env.notes))
+    eq(0, env.bin_calls, "the plugin looked the binary up itself")
+    eq(1, select(2, env.notes[1][1]:gsub("OpenTUI build", "")), "the hint is said once: " .. env.notes[1][1])
+    eq({ URL }, env.browser)
+    eq(0, #env.selects)
+  end)
+
+  case("ensure_why without a reason still opens the browser, and still does not look", function()
+    env.binary_missing = true
+    env.features.ensure_why = true
+    sc.open "SC2086"
+    ok(env.notes[1][1]:find "no opentui binary", vim.inspect(env.notes))
+    eq(0, env.bin_calls)
+    eq({ URL }, env.browser)
+  end)
+
+  case("an older core (no ensure_why) is still asked about its binary", function()
+    env.binary_missing = true
+    sc.open "SC2086"
+    eq(1, env.bin_calls)
+    ok(env.notes[1][1]:find "/no/such/opentui%-nvim is missing", vim.inspect(env.notes))
   end)
 
   case("without a binary a cached page is not shown either: the browser opens", function()
