@@ -171,6 +171,19 @@ function M.why_unavailable(opentui, why)
   return "it could not be built"
 end
 
+--- Why `ensure` said no, for the message. A core with `ensure_why` always says (the reason, or the build
+--- output), so that is used as it is; an older one calls back with `ok` only and the binary is looked at.
+--- @param opentui table
+--- @param why? string
+--- @return string
+function M.reason(opentui, why)
+  local got, ui = M.load_ui()
+  if got and type(ui) == "table" and ui.features and ui.features.ensure_why then
+    return (why and why ~= "") and tostring(why) or "it cannot run"
+  end
+  return M.why_unavailable(opentui, why)
+end
+
 --- The handlers the page app may call: only these, by name.
 --- @param url string
 --- @param label string
@@ -273,11 +286,10 @@ function M.show(url, label, opts)
   -- browser. Older cores call back with `ok` only (they say why in a notice), so `why` may be nil.
   local asked, err = pcall(opentui.ensure, function(ready, why)
     if not ready then
-      return M.browser(
-        url,
-        label,
-        ("no opentui binary (%s; run :OpenTUI build)"):format(M.why_unavailable(opentui, why))
-      )
+      local reason = M.reason(opentui, why)
+      -- a core's own reason may already say to run :OpenTUI build
+      local hint = reason:find("OpenTUI build", 1, true) and "" or "; run :OpenTUI build"
+      return M.browser(url, label, ("no opentui binary (%s%s)"):format(reason, hint))
     end
     if not opts.refresh and M.cached(file) then
       return render(opentui, url, file, title, label)
