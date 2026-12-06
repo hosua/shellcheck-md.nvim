@@ -8,22 +8,24 @@
 # Needs network for the render checks. Not run by CI or gates.sh without --live.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-CONFIG_REAL=${LIVE_CONFIG_REAL:-$HOME/.config/nvim}
-LIVE_ISOLATE=""
+root=$(cd "$HERE/../.." && pwd)
+core=$(realpath "${OPENTUI_DIR:-$HOME/dev/hosua/nvim/submodules/opentui.nvim}")
+subs=${LIVE_SUBMODULES:-$HOME/dev/hosua/nvim/submodules}
+cfg_repo=${NVIM_CONFIG_REPO:-$HOME/.config/nvim}
+LIVE_ISOLATE="base46"
 # shellcheck source=/dev/null
-source "${HOME}/.config/nvim/.claude/skills/nvim-create-and-integrate-plugin/scripts/live_lib.sh"
+source "$cfg_repo/scripts/live_lib.sh"
 fail=0
 chk() { if "$@"; then echo "ok   $*" | cut -c1-110; else echo "FAIL $*"; fail=1; smoke_screen; fi; }
 
 live_setup
-mkdir -p "$LIVE_TMP/config/nvim/lua/plugins" "$LIVE_TMP/cache"
-for e in "$CONFIG_REAL"/* "$CONFIG_REAL"/.stylua.toml; do
-  n=$(basename "$e")
-  [ "$n" = lua ] && continue
-  ln -s "$(readlink -f "$e")" "$LIVE_TMP/config/nvim/$n"
-done
-cp -r "$CONFIG_REAL/lua/." "$LIVE_TMP/config/nvim/lua/"
-cat > "$LIVE_TMP/config/nvim/lua/plugins/zz-shellcheck-md.lua" <<'LUA'
+rm -f "$LIVE_TMP/data/nvim/base46"; cp -r "$LIVE_REAL_DATA/base46" "$LIVE_TMP/data/nvim/base46"
+mkdir -p "$LIVE_TMP/cache"
+# the branch under test: config checkout + this repo, the core and popup.nvim as submodule overrides
+export LIVE_SUBMODULE_OVERRIDES="shellcheck-md.nvim=$root opentui.nvim=$core popup.nvim=${POPUP_DIR:-$subs/popup.nvim}"
+live_config_from_repo
+rm "$LIVE_TMP/cfg/nvim/lua"; cp -r "$cfg_repo/lua" "$LIVE_TMP/cfg/nvim/lua"
+cat > "$LIVE_TMP/cfg/nvim/lua/plugins/zz-shellcheck-md.lua" <<'LUA'
 vim.ui.open = function(u) -- stub: record instead of launching a browser
   local f = io.open(vim.env.LIVE_OPENED, "a"); f:write(u, "\n"); f:close()
   return { wait = function() end }, nil
@@ -36,13 +38,6 @@ return { {
   return { bin = vim.env.SCMD_BIN ~= "" and vim.env.SCMD_BIN or nil, auto_build = false }
 end } }
 LUA
-python3 - "$LIVE_TMP/config/nvim/lua/mappings.lua" <<'PY'
-import sys,re
-p=sys.argv[1]; s=open(p).read()
-s=s.replace('require("configs.gx").gx(default_gx),','function() require("shellcheck-md").gx(default_gx)() end,')
-open(p,"w").write(s)
-PY
-grep -q 'shellcheck-md").gx' "$LIVE_TMP/config/nvim/lua/mappings.lua" || { echo "FAIL could not wire gx"; exit 1; }
 export LIVE_OPENED="$LIVE_TMP/opened"; : > "$LIVE_OPENED"
 
 cat > "$LIVE_PROJ/t.sh" <<'EOF'
@@ -65,7 +60,7 @@ printf '#!/usr/bin/env bash\necho $1\n' > "$LIVE_PROJ/d.sh"
 
 start() { # env assignments for nvim come in $SCMD_ENV (space separated)
   # shellcheck disable=SC2086
-  smoke_start 150 40 env XDG_CONFIG_HOME="$LIVE_TMP/config" XDG_CACHE_HOME="$LIVE_TMP/cache" \
+  smoke_start 150 40 env XDG_CONFIG_HOME="$LIVE_TMP/cfg" XDG_CACHE_HOME="$LIVE_TMP/cache" \
     XDG_DATA_HOME="$LIVE_TMP/data" XDG_STATE_HOME="$LIVE_TMP/state" LIVE_OPENED="$LIVE_OPENED" \
     SCMD_BIN="${SCMD_BIN:-}" ${SCMD_ENV:-} nvim "$@"
   sleep 5
@@ -136,7 +131,8 @@ SCMD_BIN=/nonexistent/opentui-nvim start t.sh
 smoke_type ':ShellcheckMd 2086'; smoke_keys Enter; sleep 6; cap nobin
 chk smoke_expect 'no opentui binary|does not exist'
 chk grep -q 'shellcheck.net/wiki/SC2086' "$LIVE_OPENED"
-chk smoke_reject 'stack traceback'
+# the core's own ERROR notice (opentui: the binary ... does not exist) shows lazy's frames; ours must not appear
+chk smoke_reject 'shellcheck-md/(view|gx|init)\.lua'
 smoke_stop
 
 # 7. no network (dead proxy): the fetch job fails, message names the host
