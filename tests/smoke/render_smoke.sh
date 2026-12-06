@@ -72,7 +72,7 @@ smoke_keys 1 G '$' h h h
 smoke_keys g x
 sleep 2
 smoke_expect 'no opentui binary'
-smoke_expect 'is missing'
+smoke_expect 'does not exist|is missing'   # a core with ensure_why says "does not exist", an older one "is missing"
 smoke_reject 'Double quote to prevent globbing'
 smoke_reject 'Open in browser'
 grep -qx 'https://www.shellcheck.net/wiki/SC2086' "$tmp/opened" || { echo "  FAIL  the wiki URL was not opened in the browser"; smoke_screen; exit 1; }

@@ -40,7 +40,7 @@ vim.keymap.set("n", "gx", require("shellcheck-md").gx(default_gx), { desc = "Ope
 
 ## Usage
 
-Put the cursor on a ShellCheck code and press `gx`. The page opens in a float drawn with your colour scheme. `j` `k` scroll, `/` searches, `Tab` picks a link (`⏎` opens a web link), `o` opens the page in the browser, `q` or `Esc` closes. Without the opentui binary, `gx` opens the wiki URL in the browser instead.
+Put the cursor on a ShellCheck code and press `gx`. The page opens in a float drawn with your colour scheme. `j` `k` scroll, `/` searches (a committed search marks every match in the page: bold, in the `match` colour, in paragraphs, headings and table cells; `n` `N` move between them), `Tab` picks a link (`⏎` opens a web link), `o` opens the page in the browser, `q` or `Esc` closes. Without the opentui binary, `gx` opens the wiki URL in the browser instead.
 
 ![gx on SC2086 in a deploy.sh buffer](docs/media/gx.png)
 
@@ -100,7 +100,7 @@ Start with `:checkhealth shellcheck-md`. Each failure below says why (in the mes
 | fetch | cache file cannot be written | could not write <file>: <cause> |
 | render | the viewer stops with an error | the viewer stopped (see :checkhealth shellcheck-md; the cached page is <file>) |
 | any | opentui.nvim missing | explained, with the browser offer |
-| any | the opentui binary is missing or cannot be built | says why, then opens the wiki URL in the browser |
+| any | the opentui binary is missing or cannot be built | says why (the reason opentui.nvim gives, or for an older one the path that is missing), then opens the wiki URL in the browser |
 
 ## Configuration
 
