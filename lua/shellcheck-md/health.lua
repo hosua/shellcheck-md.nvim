@@ -35,6 +35,12 @@ function M.check()
   else
     h.error("binary missing: " .. bin, { "run :OpenTUI build, then :checkhealth opentui" })
   end
+  local has_ui, ui = pcall(require, "opentui.ui")
+  if has_ui and ui.features and ui.features.app_mdview then
+    h.ok "opentui.nvim can show pages (ui.app on MdView)"
+  else
+    h.error("opentui.nvim has no app_mdview", { "update opentui.nvim; until then gx opens the browser" })
+  end
   h.info "details: :checkhealth opentui"
 
   h.start "shellcheck-md: cache"

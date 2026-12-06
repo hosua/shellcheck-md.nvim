@@ -40,7 +40,7 @@ vim.keymap.set("n", "gx", require("shellcheck-md").gx(default_gx), { desc = "Ope
 
 ## Usage
 
-Put the cursor on a ShellCheck code and press `gx`. The page opens in a float. `j/k` scroll, `q` or `Esc` closes.
+Put the cursor on a ShellCheck code and press `gx`. The page opens in a float drawn with your colour scheme. `j` `k` scroll, `/` searches, `Tab` picks a link (`⏎` opens a web link), `o` opens the page in the browser, `q` or `Esc` closes. Without the opentui binary, `gx` opens the wiki URL in the browser instead.
 
 ![gx on SC2086 in a deploy.sh buffer](docs/media/gx.png)
 
@@ -61,7 +61,7 @@ In this order, every time:
 1. **Cache path:** `$XDG_DATA_HOME/shellcheck-md/SC2086.md` (`~/.local/share/shellcheck-md/` when `XDG_DATA_HOME` is unset). Plain code-named files; change the directory with `data_dir`.
 2. **Hit:** straight to step 4. Pages you have read work offline.
 3. **Miss:** a background job runs `opentui-nvim html2md --url https://www.shellcheck.net/wiki/SC2086 --redirects=same-origin` (no float). On success the markdown is written to the cache atomically (temp file, rename). On failure the one-line stderr is turned into a message and the browser is offered.
-4. **Render:** `opentui-nvim md view --file <cache file>`, OpenTUI's Markdown component in a centered float (title `SC2086`, key legend in the bottom border, `q`/`Esc` closes).
+4. **Render:** `ui.app` on `opentui/page.tsx`, which shows the cached text in opentui.nvim's `MdView` (title `SC2086`, key legend in the bottom border, `q`/`Esc` closes). It needs opentui.nvim with `ui.features.app_mdview`; without it, or without the binary, the wiki URL opens in the browser.
 
 Only the cache file is kept. It is safe to delete by hand: any `SC####.md` (the next `gx` fetches it again) and leftover `SC####.md.tmp.<pid>` files.
 
@@ -98,8 +98,9 @@ Start with `:checkhealth shellcheck-md`. Each failure below says why (in the mes
 | fetch | `could not fetch ...: ECONNREFUSED` and other network errors | could not reach www.shellcheck.net: <cause> |
 | fetch | empty output | the page converted to nothing |
 | fetch | cache file cannot be written | could not write <file>: <cause> |
-| render | viewer exits non-zero | the viewer exited with code N (see :checkhealth shellcheck-md; the cached page is <file>) |
-| any | opentui.nvim missing, or `ensure` says the binary is not built | explained, with `:OpenTUI build` |
+| render | the viewer stops with an error | the viewer stopped (see :checkhealth shellcheck-md; the cached page is <file>) |
+| any | opentui.nvim missing | explained, with the browser offer |
+| any | the opentui binary is missing or cannot be built | says why, then opens the wiki URL in the browser |
 
 ## Configuration
 
@@ -117,8 +118,6 @@ require("shellcheck-md").setup {
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
   float = { width = nil, height = nil },
-  -- Extra flags for `opentui-nvim md view` (see opentui.argv).
-  view_flags = {},
 }
 ```
 

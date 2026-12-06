@@ -130,10 +130,12 @@ smoke_type ':ShellcheckMd banana'; smoke_keys Enter; sleep 1; cap bad-arg
 chk smoke_expect 'not a ShellCheck code'
 smoke_stop
 
-# 6. binary missing: explains, offers the browser
+# 6. binary missing: says why and opens the wiki URL in the browser (the stub records it)
+: > "$LIVE_OPENED"
 SCMD_BIN=/nonexistent/opentui-nvim start t.sh
 smoke_type ':ShellcheckMd 2086'; smoke_keys Enter; sleep 6; cap nobin
-chk smoke_expect 'binary|does not exist'
+chk smoke_expect 'no opentui binary|does not exist'
+chk grep -q 'shellcheck.net/wiki/SC2086' "$LIVE_OPENED"
 chk smoke_reject 'stack traceback'
 smoke_stop
 

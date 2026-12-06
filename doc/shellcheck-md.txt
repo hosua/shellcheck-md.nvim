@@ -6,7 +6,7 @@ CONTENTS                                              *shellcheck-md*
 On a ShellCheck code, gx renders the wiki page in a float through
 opentui.nvim. Other URLs open in the browser; unmatched text falls back to
 the previous gx. Pages are cached as $XDG_DATA_HOME/shellcheck-md/SC####.md
-(fetched once with opentui-nvim html2md, rendered with md view --file). The README has the full reference:
+(fetched once with opentui-nvim html2md, shown by opentui/page.tsx, a ui.app on MdView). The README has the full reference:
 https://github.com/hosua/shellcheck-md.nvim
 
 ==============================================================================
