@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ value:                                                                                           │
+│                                                                                                  │
+│ debug=""                                                                                         │
+│ [[ $1 == "--trace-commands" ]] && debug="yes"                                                    │
+│ bash ${debug:+"-x"} script                                                                       │
+│                                                                                                  │
+│ This is better than an unquoted value because the alternative value can be properly quoted, e.   │
+│ g. wget ${output:+ -o "$output"}.                                                                │
+│                                                                                                  │
+│ Here are two common cases where this warning seems unnecessary but may still be beneficial:      │
+│                                                                                                  │
+│ cmd <<< $var         # Requires quoting on Bash 3 (but not 4+)                                   │
+│ : ${var=default}     # Should be quoted to avoid DoS when var='*/*/*/*/*/*'                      │
+│                                                                                                  │
+│ As always, this warning can be ignored (https://www.shellcheck.net/wiki/ignore) on a case-by-    │
+│ case basis.                                                                                      │
+│                                                                                                  │
+│ ─────────────────────────────────────────────────────────────────────────────────────────────── █│
+│                                                                                                 █│
+│ ShellCheck (https://www.shellcheck.net) is a static analysis tool for shell scripts. This page  █│
+│ is part of its documentation.                                                                   █│
+│ 100%                                                                                             │
+╰─── j k move  gg G first, last  ^d ^u half page  ^f ^b page  ⇥/⇧⇥ link  o browser  q/Esc quit ────╯
