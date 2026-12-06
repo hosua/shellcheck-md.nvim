@@ -5,10 +5,11 @@
 ---   3. miss: `opentui-nvim html2md --url URL --redirects=same-origin` as a non-UI job; on
 ---      success write stdout to the cache atomically, on failure map stderr to a message
 ---      and offer the browser
----   4. render: `opentui-nvim md view --file <cache file>` in opentui.nvim's float
+---   4. render: the cache file in `opentui/page.tsx`, a `ui.app` on opentui.nvim's MdView
 ---
---- The binary fetches, converts and renders; the float, its title and its legend come from
---- opentui.nvim (and so popup.nvim). Nothing window-related lives here.
+--- The binary fetches and converts; the float, its title, its legend and its colours (the
+--- editor's theme tokens) come from opentui.nvim (and so popup.nvim). Nothing window-related
+--- lives here. Without the binary, `gx` opens the wiki URL in the browser.
 local config = require "shellcheck-md.config"
 local rules = require "shellcheck-md.rules"
 
@@ -118,15 +119,24 @@ function M.fail(reason, url)
   )
 end
 
+--- Open `url` in the browser. `why` (the reason the page is not shown in Neovim) is said after,
+--- so a long message's hit-enter prompt cannot hold the browser back.
 --- @param url string
 --- @param label? string
-function M.browser(url, label)
+--- @param why? string
+function M.browser(url, label, why)
   local cmd, err = vim.ui.open(url)
   if not cmd then
     vim.notify(err or ("could not open " .. url), vim.log.levels.ERROR, { title = "shellcheck-md" })
     return
   end
-  if config.get().notify then
+  if why then
+    vim.notify(
+      ("shellcheck-md: %s; opened %s in the browser"):format(why, url),
+      vim.log.levels.WARN,
+      { title = "shellcheck-md" }
+    )
+  elseif config.get().notify then
     vim.notify(vim.trim((label or "") .. " " .. url), vim.log.levels.INFO, { title = "shellcheck-md" })
   end
 end
@@ -137,19 +147,73 @@ function M.load_opentui()
   return pcall(require, "opentui")
 end
 
---- Step 4: render the cache file.
+--- Load opentui.nvim's window API; a function so tests can replace it.
+--- @return boolean ok, table|string ui_or_error
+function M.load_ui()
+  return pcall(require, "opentui.ui")
+end
+
+--- The app's entry file: the page viewer on the core's MdView.
+M.ENTRY = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h") .. "/opentui/page.tsx"
+
+--- Why the binary cannot run, as a few words. `why` comes from a core that says it; else look.
+--- @param opentui table
+--- @param why? string
+--- @return string
+function M.why_unavailable(opentui, why)
+  if why and why ~= "" then
+    return tostring(why)
+  end
+  local got, bin = pcall(opentui.bin)
+  if got and type(bin) == "string" and vim.fn.executable(bin) == 0 then
+    return ("%s is missing"):format(vim.fn.fnamemodify(bin, ":~"))
+  end
+  return "it could not be built"
+end
+
+--- The handlers the page app may call: only these, by name.
+--- @param url string
+--- @param label string
+--- @return table<string, fun(payload: table): table>
+function M.handlers(url, label)
+  return {
+    --- `o`: the page in the browser.
+    browser = function()
+      M.browser(url, label)
+      return { ok = true }
+    end,
+    --- `⏎` on a link: a web link opens in the browser; the page's relative links have nowhere to go.
+    link = function(p)
+      local href = type(p) == "table" and p.href or nil
+      if type(href) ~= "string" or not href:match "^https?://" then
+        return { error = ("cannot follow %s"):format(tostring(href)) }
+      end
+      M.browser(href, "")
+      return { ok = true }
+    end,
+  }
+end
+
+--- Step 4: show the cache file in the app.
 local function render(opentui, url, file, title, label)
   local cfg = config.get()
-  local flags = vim.tbl_extend("force", { file = file, title = title }, cfg.view_flags)
-  local called, err = pcall(opentui.open, opentui.argv("md view", flags), {
+  local got, ui = M.load_ui()
+  if not got or type(ui) ~= "table" or not (ui.features and ui.features.app_mdview) then
+    return M.browser(url, label, "opentui.nvim is too old to show pages (it has no app_mdview)")
+  end
+  local text = table.concat(vim.fn.readfile(file), "\n")
+  local called, err = pcall(ui.app, {
+    id = "shellcheck-md.page",
     title = label ~= "" and label or title,
+    entry = M.ENTRY,
+    args = { md = text, title = title, url = url },
+    handlers = M.handlers(url, label),
     width = cfg.float.width,
     height = cfg.float.height,
-    on_exit = function(code)
-      if code ~= 0 then
+    on_close = function(reason)
+      if reason == "error" then
         M.fail(
-          ("the viewer exited with code %d (see :checkhealth shellcheck-md; the cached page is %s)"):format(
-            code,
+          ("the viewer stopped (see :checkhealth shellcheck-md; the cached page is %s)"):format(
             vim.fn.fnamemodify(file, ":~")
           ),
           url
@@ -205,13 +269,14 @@ function M.show(url, label, opts)
     return M.fail("opentui.nvim is not installed or not on the runtimepath", url)
   end
   local file = M.cache_file(name)
-  -- opentui.open and run need the binary; ask first so a missing one is explained here, with the
-  -- browser offer, instead of failing silently inside opentui (which has already said why).
+  -- The app and the converter need the binary. Ask first; without it the wiki URL opens in the
+  -- browser. Older cores call back with `ok` only (they say why in a notice), so `why` may be nil.
   local asked, err = pcall(opentui.ensure, function(ready, why)
     if not ready then
-      return M.fail(
-        "the opentui binary is not available" .. (why and (": " .. tostring(why)) or "") .. " (run :OpenTUI build)",
-        url
+      return M.browser(
+        url,
+        label,
+        ("no opentui binary (%s; run :OpenTUI build)"):format(M.why_unavailable(opentui, why))
       )
     end
     if not opts.refresh and M.cached(file) then
