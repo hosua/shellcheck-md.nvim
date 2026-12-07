@@ -105,6 +105,9 @@ local function stub()
   env.features = { app_mdview = true }
   env.bin_calls = 0
   local fake = {
+    open = function()
+      error "opentui.open must never be called (deprecated)"
+    end,
     bin = function()
       env.bin_calls = env.bin_calls + 1
       return "/no/such/opentui-nvim"
@@ -351,6 +354,18 @@ describe("rendering options", function()
     eq({}, env.opened)
     eq({ URL }, env.browser)
     ok(env.notes[1][1]:find "no app_mdview", vim.inspect(env.notes))
+  end)
+
+  case("opentui.open is never called, on the app path or on an old core", function()
+    vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
+    sc.open "SC2086"
+    eq(1, #env.opened)
+    env.opened, env.browser = {}, {}
+    env.old_core = true
+    stub_features()
+    sc.open "SC2086"
+    eq({}, env.opened)
+    eq({ URL }, env.browser)
   end)
 
   case("non-shellcheck urls open in the browser", function()
