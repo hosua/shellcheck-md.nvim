@@ -1,10 +1,12 @@
 """Tiny local server for the integration test: /page is HTML, /moved redirects to another host
-name (localhost vs 127.0.0.1), /gone is 404. Prints its port on the first line, then serves."""
+name (localhost vs 127.0.0.1), /gone is 404, /hang never answers. Prints its port on the first line, then serves."""
 import http.server
 import sys
 
 
 class H(http.server.BaseHTTPRequestHandler):
+    daemon_threads = True
+
     def log_message(self, *a):
         pass
 
@@ -17,6 +19,11 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_header("content-length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif self.path == "/hang":
+            # accepts and never answers: the converter would wait for ever
+            import time
+
+            time.sleep(120)
         elif self.path == "/moved":
             self.send_response(302)
             self.send_header("location", f"http://localhost:{port}/page")
@@ -28,6 +35,6 @@ class H(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
 
-srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
 print(srv.server_address[1], flush=True)
 srv.serve_forever()

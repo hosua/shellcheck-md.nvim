@@ -2,9 +2,9 @@
 ---
 ---   1. cache file `<data_dir>/SC2086.md` (a plain code-named file)
 ---   2. hit: go to 4
----   3. miss: `opentui-nvim html2md --url URL --redirects=same-origin` as a non-UI job; on
----      success write stdout to the cache atomically, on failure map stderr to a message
----      and offer the browser
+---   3. miss: `opentui-nvim html2md --url URL --redirects=same-origin` as a non-UI job (one per
+---      page, killed after `fetch_timeout` ms and when Neovim quits); on success write stdout to
+---      the cache atomically, on failure map stderr to a message and offer the browser
 ---   4. render: `opentui-nvim md view --file <cache file>` in opentui.nvim's float
 ---
 --- The binary fetches, converts and renders; the float, its title and its legend come from
@@ -93,6 +93,9 @@ function M.explain(stderr, url)
     detail = detail and (detail:match "^(.-)%.%s" or detail:gsub("%.$", ""))
     return ("could not reach %s%s"):format(host, detail and (": " .. detail) or "")
   end
+  if line:find "^timeout:" then
+    return ("%s did not answer (%s)"):format(host, (line:gsub("^timeout:%s*", "")))
+  end
   if line == "" then
     return "the converter printed nothing and no error"
   end
@@ -162,29 +165,90 @@ local function render(opentui, url, file, title, label)
   end
 end
 
---- Step 3: fetch and cache, then `done()`.
+--- Fetches in flight, by cache file: `true` while starting, then the job handle. One converter
+--- process per page at most, and none left behind when Neovim quits.
+--- @type table<string, true|{ kill: fun(self: table, signal: integer|string) }>
+local inflight = {}
+local leave_hooked = false
+
+--- Kill every converter still running (VimLeavePre, and for tests).
+function M.kill_fetches()
+  for file, job in pairs(inflight) do
+    inflight[file] = nil
+    if type(job) == "table" then
+      pcall(job.kill, job, 9)
+    end
+  end
+end
+
+--- Pages being fetched right now.
+--- @return integer
+function M.fetching()
+  return vim.tbl_count(inflight)
+end
+
+--- Run `opentui-nvim <args>` without a window. opentui.run has no way to stop an asynchronous job,
+--- and html2md never gives up on a server that accepts and stays silent (a 46M process, forever),
+--- so the job is started here with a deadline. `on_done(stdout, err)` runs on the main loop.
+--- @param opentui table
+--- @param args string[]
+--- @param timeout_ms integer
+--- @param on_done fun(stdout: string|nil, err: string|nil)
+--- @return { kill: fun(self: table, signal: integer|string) } job
+function M.spawn(opentui, args, timeout_ms, on_done)
+  local cmd = vim.list_extend({ opentui.bin() }, args)
+  return vim.system(
+    cmd,
+    { text = true, timeout = timeout_ms },
+    vim.schedule_wrap(function(res)
+      if res.code == 0 then
+        on_done(res.stdout or "", nil)
+      elseif res.code == 124 then
+        on_done(nil, ("timeout: gave up after %ds"):format(math.floor(timeout_ms / 1000)))
+      else
+        on_done(nil, res.stderr or "")
+      end
+    end)
+  )
+end
+
+--- Step 3: fetch and cache, then `done()`. A second request for a page that is already being
+--- fetched does nothing: the first one renders it.
 local function fetch(opentui, url, file, title, done)
+  if inflight[file] then
+    return
+  end
+  inflight[file] = true
+  if not leave_hooked then
+    leave_hooked = true
+    vim.api.nvim_create_autocmd("VimLeavePre", {
+      group = vim.api.nvim_create_augroup("shellcheck-md", { clear = true }),
+      callback = M.kill_fetches,
+    })
+  end
   if config.get().notify then
     vim.notify(("shellcheck-md: fetching %s"):format(title), vim.log.levels.INFO, { title = "shellcheck-md" })
   end
   local args = opentui.argv("html2md", { url = url, redirects = "same-origin" })
-  local started, serr = pcall(opentui.run, args, {
-    on_done = function(stdout, err)
-      if not stdout then
-        return M.fail(M.explain(err, url), url)
-      end
-      if vim.trim(stdout) == "" then
-        return M.fail("the page converted to nothing", url)
-      end
-      local ok, werr = M.write_atomic(file, stdout .. "\n")
-      if not ok then
-        return M.fail(("could not write %s: %s"):format(file, tostring(werr)), url)
-      end
-      done()
-    end,
-  })
+  local started, job = pcall(M.spawn, opentui, args, config.get().fetch_timeout, function(stdout, err)
+    inflight[file] = nil
+    if not stdout then
+      return M.fail(M.explain(err, url), url)
+    end
+    if vim.trim(stdout) == "" then
+      return M.fail("the page converted to nothing", url)
+    end
+    local ok, werr = M.write_atomic(file, stdout .. "\n")
+    if not ok then
+      return M.fail(("could not write %s: %s"):format(file, tostring(werr)), url)
+    end
+    done()
+  end)
   if not started then
-    M.fail("could not start the converter: " .. tostring(serr), url)
+    inflight[file] = nil
+    M.fail("could not start the converter: " .. tostring(job), url)
+  elseif inflight[file] == true then
+    inflight[file] = job
   end
 end
 
