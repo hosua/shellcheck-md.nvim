@@ -98,8 +98,14 @@ end)
 
 local env
 local function stub()
-  env = { opened = {}, ran = {}, browser = {}, selects = {}, notes = {} }
-  env.saved = { opentui = view.load_opentui, select = vim.ui.select, open = vim.ui.open, notify = vim.notify }
+  env = { opened = {}, ran = {}, jobs = {}, browser = {}, selects = {}, notes = {} }
+  env.saved = {
+    opentui = view.load_opentui,
+    select = vim.ui.select,
+    open = vim.ui.open,
+    notify = vim.notify,
+    spawn = view.spawn,
+  }
   env.run_result = { stdout = "# SC2086\n\nbody" }
   local fake = {
     argv = function(sub, flags)
@@ -111,17 +117,33 @@ local function stub()
       end
       cb(true)
     end,
-    run = function(args, opts)
-      env.ran[#env.ran + 1] = args
-      if env.run_throws then
-        error "boom"
-      end
-      opts.on_done(env.run_result.stdout, env.run_result.err)
-    end,
     open = function(args, opts)
       env.opened[#env.opened + 1] = { args = args, opts = opts }
     end,
   }
+  -- The converter job: records the args, answers at once (or later, with env.hold) and can be killed.
+  view.spawn = function(_, args, timeout, on_done)
+    env.ran[#env.ran + 1] = args
+    env.timeout = timeout
+    if env.run_throws then
+      error "boom"
+    end
+    local job = {
+      killed = nil,
+      kill = function(self, sig)
+        self.killed = sig
+      end,
+    }
+    env.jobs[#env.jobs + 1] = job
+    if env.hold then
+      env.finish = function()
+        on_done(env.run_result.stdout, env.run_result.err)
+      end
+    else
+      on_done(env.run_result.stdout, env.run_result.err)
+    end
+    return job
+  end
   view.load_opentui = function()
     if env.no_opentui then
       return false, "module 'opentui' not found"
@@ -146,8 +168,9 @@ local function stub()
 end
 
 local function unstub()
-  view.load_opentui, vim.ui.select, vim.ui.open, vim.notify =
-    env.saved.opentui, env.saved.select, env.saved.open, env.saved.notify
+  view.kill_fetches()
+  view.load_opentui, vim.ui.select, vim.ui.open, vim.notify, view.spawn =
+    env.saved.opentui, env.saved.select, env.saved.open, env.saved.notify, env.saved.spawn
   config.resolve {}
 end
 
@@ -173,6 +196,7 @@ describe("cache miss", function()
     sc.open "sc2086"
     eq(1, #env.ran)
     eq({ "html2md", { url = URL, redirects = "same-origin" } }, env.ran[1])
+    eq(30000, env.timeout)
     eq({ "# SC2086", "", "body", "" }, vim.fn.readfile(env.dir .. "/SC2086.md", "b"))
     eq(1, #env.opened)
     local args = env.opened[1].args
@@ -234,6 +258,69 @@ describe("cache miss", function()
     local ok_ = pcall(sc.open, "SC2086")
     ok(ok_)
     ok(errors()[1][1]:find "could not start the converter", vim.inspect(env.notes))
+  end)
+
+  case("a second request while the page is being fetched starts no second converter", function()
+    env.hold = true
+    sc.open "SC2086"
+    sc.open "SC2086"
+    sc.open "2086"
+    eq(1, #env.ran)
+    eq(1, view.fetching())
+    env.finish()
+    eq(0, view.fetching())
+    eq(1, #env.opened, "one viewer, not one per request")
+  end)
+
+  case("different pages are fetched side by side", function()
+    env.hold = true
+    sc.open "SC2086"
+    sc.open "SC2087"
+    eq(2, #env.ran)
+    eq(2, view.fetching())
+  end)
+
+  case("a failed fetch can be asked for again", function()
+    env.run_result = { err = REFUSED }
+    sc.open "SC2086"
+    eq(0, view.fetching())
+    env.run_result = { stdout = "# SC2086\n" }
+    sc.open "SC2086"
+    eq(2, #env.ran)
+    eq(1, #env.opened)
+  end)
+
+  case("a converter that cannot start does not block the page", function()
+    env.run_throws = true
+    sc.open "SC2086"
+    eq(0, view.fetching())
+    env.run_throws = false
+    sc.open "SC2086"
+    eq(1, #env.opened)
+  end)
+
+  case("quitting kills the converters still running", function()
+    env.hold = true
+    sc.open "SC2086"
+    sc.open "SC2087"
+    view.kill_fetches()
+    eq(0, view.fetching())
+    eq(9, env.jobs[1].killed)
+    eq(9, env.jobs[2].killed)
+  end)
+
+  case("fetch_timeout is passed to the job", function()
+    config.resolve { data_dir = env.dir, fetch_timeout = 1500 }
+    sc.open "SC2086"
+    eq(1500, env.timeout)
+  end)
+
+  case("a timeout says the host did not answer and caches nothing", function()
+    env.run_result = { err = "timeout: gave up after 30s" }
+    sc.open "SC2086"
+    ok(errors()[1][1]:find "www.shellcheck.net did not answer %(gave up after 30s%)", vim.inspect(env.notes))
+    eq({}, vim.fn.glob(env.dir .. "/*", false, true))
+    eq({}, env.opened)
   end)
 
   case("dismissing the offer opens nothing", function()
@@ -417,5 +504,70 @@ describe("setup map_gx", function()
     local m = vim.fn.maparg("gx", "n", false, true)
     ok(m.callback, "gx is mapped")
     vim.keymap.del("n", "gx")
+  end)
+end)
+
+describe("spawn (a real process)", function()
+  local function wait(pred)
+    return vim.wait(5000, pred, 20)
+  end
+
+  it("kills a converter that never answers and says so", function()
+    local fake = {
+      bin = function()
+        return "sleep"
+      end,
+    }
+    local got
+    local job = view.spawn(fake, { "60" }, 300, function(out, err)
+      got = { out, err }
+    end)
+    local pid = job.pid
+    ok(pid and pid > 0, "no pid")
+    ok(
+      wait(function()
+        return got ~= nil
+      end),
+      "the deadline never fired"
+    )
+    eq({ nil, "timeout: gave up after 0s" }, got)
+    ok(
+      wait(function()
+        return vim.uv.kill(pid, 0) ~= 0
+      end),
+      "the process is still alive"
+    )
+  end)
+
+  it("returns stdout of a converter that finishes", function()
+    local fake = {
+      bin = function()
+        return "echo"
+      end,
+    }
+    local got
+    view.spawn(fake, { "# hi" }, 5000, function(out, err)
+      got = { out, err }
+    end)
+    ok(wait(function()
+      return got ~= nil
+    end))
+    eq({ "# hi\n" }, { got[1] })
+  end)
+
+  it("reports stderr and a non-zero exit", function()
+    local fake = {
+      bin = function()
+        return "sh"
+      end,
+    }
+    local got
+    view.spawn(fake, { "-c", "echo oops >&2; exit 3" }, 5000, function(out, err)
+      got = { out, err }
+    end)
+    ok(wait(function()
+      return got ~= nil
+    end))
+    eq({ nil, "oops\n" }, got)
   end)
 end)
