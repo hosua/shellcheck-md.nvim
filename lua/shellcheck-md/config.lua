@@ -11,6 +11,8 @@ M.defaults = {
   -- Where fetched pages are kept, one SC####.md per code. nil = $XDG_DATA_HOME/shellcheck-md
   -- (~/.local/share/shellcheck-md when XDG_DATA_HOME is unset).
   data_dir = nil,
+  -- Give up on a page fetch after this many milliseconds (the converter is killed, nothing is cached).
+  fetch_timeout = 30000,
   -- After a failure, offer to open the page in the browser instead.
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
