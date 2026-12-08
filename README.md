@@ -60,7 +60,7 @@ In this order, every time:
 
 1. **Cache path:** `$XDG_DATA_HOME/shellcheck-md/SC2086.md` (`~/.local/share/shellcheck-md/` when `XDG_DATA_HOME` is unset). Plain code-named files; change the directory with `data_dir`.
 2. **Hit:** straight to step 4. Pages you have read work offline.
-3. **Miss:** a background job runs `opentui-nvim html2md --url https://www.shellcheck.net/wiki/SC2086 --redirects=same-origin` (no float). On success the markdown is written to the cache atomically (temp file, rename). On failure the one-line stderr is turned into a message and the browser is offered.
+3. **Miss:** a background job runs `opentui-nvim html2md --url https://www.shellcheck.net/wiki/SC2086 --redirects=same-origin` (no float). There is at most one such job per page (a second `gx` on a page being fetched does nothing, the first one renders it), it is killed after `fetch_timeout` (30 s) and when Neovim quits, so no converter process outlives its request. On success the markdown is written to the cache atomically (temp file, rename). On failure the one-line stderr is turned into a message and the browser is offered.
 4. **Render:** `ui.app` on `opentui/page.tsx`, which shows the cached text in opentui.nvim's `MdView` (title `SC2086`, key legend in the bottom border, `q`/`Esc` closes). It needs opentui.nvim with `ui.features.app_mdview`; without it, or without the binary, the wiki URL opens in the browser.
 
 Only the cache file is kept. It is safe to delete by hand: any `SC####.md` (the next `gx` fetches it again) and leftover `SC####.md.tmp.<pid>` files.
@@ -96,6 +96,7 @@ Start with `:checkhealth shellcheck-md`. Each failure below says why (in the mes
 |---|---|---|
 | fetch | `redirected (302) to <other host>` (shellcheck.net sends unknown codes to GitHub) | no page for this code |
 | fetch | `could not fetch ...: ECONNREFUSED` and other network errors | could not reach www.shellcheck.net: <cause> |
+| fetch | no answer within `fetch_timeout` (a server that accepts and stays silent) | <host> did not answer (gave up after 30s) |
 | fetch | empty output | the page converted to nothing |
 | fetch | cache file cannot be written | could not write <file>: <cause> |
 | render | the viewer stops with an error | the viewer stopped (see :checkhealth shellcheck-md; the cached page is <file>) |
@@ -114,6 +115,8 @@ require("shellcheck-md").setup {
   -- Where fetched pages are kept, one SC####.md per code.
   -- nil = $XDG_DATA_HOME/shellcheck-md (~/.local/share/shellcheck-md when XDG_DATA_HOME is unset).
   data_dir = nil,
+  -- Give up on a page fetch after this many milliseconds (the converter is killed, nothing is cached).
+  fetch_timeout = 30000,
   -- After a failure, offer to open the page in the browser instead.
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
@@ -133,7 +136,7 @@ The plugin defines no highlight groups. The float, its title and its key legend 
 
 ```bash
 make test         # headless specs (rule resolution, gx priority, failure paths with a stubbed opentui)
-make integration  # real opentui binary + a local http server: miss writes the file, hit skips the fetch, redirect and refused-connection messages
+make integration  # real opentui binary + a local http server: miss writes the file, hit skips the fetch, redirect, refused-connection and never-answering-server messages
 make smoke        # real nvim under tmux with a seeded $XDG_DATA_HOME/shellcheck-md/SC2086.md, no network
 make check        # stylua --check
 ```
