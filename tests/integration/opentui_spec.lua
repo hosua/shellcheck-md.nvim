@@ -157,6 +157,49 @@ describe("miss and hit with the real binary", function()
     drop_local_source()
   end)
 
+  it("a server that never answers: the converter is killed at fetch_timeout, with a reason", function()
+    ok(port)
+    add_local_source()
+    config.resolve {
+      data_dir = tmpdir() .. "/shellcheck-md",
+      notify = false,
+      offer_browser = false,
+      fetch_timeout = 1000,
+    }
+    stub_ui()
+    local pid
+    local spawn = viewm.spawn
+    viewm.spawn = function(...)
+      local job = spawn(...)
+      pid = job.pid
+      return job
+    end
+    local msgs = {}
+    local notify = vim.notify
+    vim.notify = function(m)
+      msgs[#msgs + 1] = m
+    end
+    viewm.show(("http://127.0.0.1:%d/hang"):format(port), "")
+    ok(pid and pid > 0, "no converter was started")
+    eq(1, viewm.fetching())
+    wait_for(function()
+      return #msgs > 0
+    end)
+    vim.notify = notify
+    viewm.spawn = spawn
+    ok(msgs[1] and msgs[1]:find "127.0.0.1:%d+ did not answer", vim.inspect(msgs))
+    eq(0, #opened)
+    eq(0, viewm.fetching())
+    ok(
+      vim.wait(3000, function()
+        return vim.uv.kill(pid, 0) ~= 0
+      end, 20),
+      "the converter outlived its deadline"
+    )
+    unstub_ui()
+    drop_local_source()
+  end)
+
   it("the public open() works for a shellcheck code through the cache", function()
     config.resolve { data_dir = tmpdir(), notify = false }
     stub_ui()
