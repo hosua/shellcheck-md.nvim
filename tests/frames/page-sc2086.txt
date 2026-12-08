@@ -20,5 +20,5 @@
 │ Correct code:                                                                                    │
 │                                                                                                  │
 │ echo "$1"                                                                                        │
-│ All                                                                                              │
+│ 0%                                                                                               │
 ╰─── j k move  gg G first, last  ^d ^u half page  ^f ^b page  ⇥/⇧⇥ link  o browser  q/Esc quit ────╯
