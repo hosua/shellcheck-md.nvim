@@ -10,5 +10,5 @@
 │ line that has to wrap more than once      ▀│
 │ because the window is narrow,              │
 │                                            │
-│ All                                        │
+│ 0%                                         │
 ╰── j k move  gg G first, last  q/Esc quit ──╯
