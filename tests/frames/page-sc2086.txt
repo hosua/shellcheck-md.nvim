@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ SC2086 – ShellCheck Wiki                                                                        █│
+│                                                                                                 █│
+│ See this page on GitHub (https://github.com/koalaman/shellcheck/wiki/SC2086)                    █│
+│                                                                                                 █│
+│ Sitemap (https://www.shellcheck.net/wiki/index.html)                                             │
+│                                                                                                  │
+│ ───────────────────────────────────────────────────────────────────────────────────────────────  │
+│                                                                                                  │
+│ Cached fixture marker FIXTURE-ONLY-TEXT.                                                         │
+│                                                                                                  │
+│ Double quote to prevent globbing and word splitting.                                             │
+│                                                                                                  │
+│ Problematic code:                                                                                │
+│                                                                                                  │
+│ echo $1                                                                                          │
+│ for i in $*; do :; done # this one and the next one also apply to expanding arrays.              │
+│ for i in $@; do :; done                                                                          │
+│                                                                                                  │
+│ Correct code:                                                                                    │
+│                                                                                                  │
+│ echo "$1"                                                                                        │
+│ 0%                                                                                               │
+╰─── j k move  gg G first, last  ^d ^u half page  ^f ^b page  ⇥/⇧⇥ link  o browser  q/Esc quit ────╯

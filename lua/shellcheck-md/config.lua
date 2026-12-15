@@ -17,8 +17,6 @@ M.defaults = {
   offer_browser = true,
   -- Size of the float, as a share of the editor (<= 1) or in cells. nil = opentui's default.
   float = { width = nil, height = nil },
-  -- Extra flags for `opentui-nvim md view` (see opentui.argv).
-  view_flags = {},
 }
 
 local resolved
@@ -28,7 +26,7 @@ local resolved
 local function unknown_keys(user, defaults, prefix, out)
   for k, v in pairs(user) do
     local path = prefix .. tostring(k)
-    if k == "view_flags" or k == "float" then
+    if k == "float" then
       -- free-form tables
     elseif defaults[k] == nil and not (k == "data_dir") then
       out[#out + 1] = path

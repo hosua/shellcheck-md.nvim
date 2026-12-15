@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Code                                                                         │
+│                                                                              │
+│ Problematic code:                                                            │
+│                                                                              │
+│ echo $1                                                                      │
+│ for i in $*; do :; done                                                      │
+│                                                                              │
+│ Correct code:                                                                │
+│                                                                              │
+│ echo "$1"                                                                    │
+│ for i in "$@"; do :; done                                                    │
+│                                                                              │
+│ Inline $var and a path /usr/bin/env.                                         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ All                                                                          │
+╰───── j k move  gg G first, last  ^d ^u half page  o browser  q/Esc quit ─────╯

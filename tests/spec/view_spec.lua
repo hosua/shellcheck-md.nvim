@@ -1,5 +1,5 @@
 -- Cache paths, stderr mapping and the miss/hit flow of view.show, against a stubbed opentui
--- (ensure/argv/run/open), vim.ui.select, vim.ui.open and vim.notify.
+-- (ensure/argv/run) and ui.app, vim.ui.select, vim.ui.open and vim.notify.
 local view = require "shellcheck-md.view"
 local config = require "shellcheck-md.config"
 local sc = require "shellcheck-md"
@@ -101,26 +101,45 @@ local function stub()
   env = { opened = {}, ran = {}, jobs = {}, browser = {}, selects = {}, notes = {} }
   env.saved = {
     opentui = view.load_opentui,
+    ui = view.load_ui,
     select = vim.ui.select,
     open = vim.ui.open,
     notify = vim.notify,
     spawn = view.spawn,
   }
   env.run_result = { stdout = "# SC2086\n\nbody" }
+  env.features = { app_mdview = true }
+  env.bin_calls = 0
   local fake = {
+    open = function()
+      error "opentui.open must never be called (deprecated)"
+    end,
+    bin = function()
+      env.bin_calls = env.bin_calls + 1
+      return "/no/such/opentui-nvim"
+    end,
     argv = function(sub, flags)
       return { sub, flags }
     end,
     ensure = function(cb)
       if env.binary_missing then
-        return cb(false)
+        return cb(false, env.why)
       end
       cb(true)
     end,
-    open = function(args, opts)
-      env.opened[#env.opened + 1] = { args = args, opts = opts }
+  }
+  local fake_ui = {
+    features = env.features,
+    app = function(spec)
+      if env.app_throws then
+        error "boom"
+      end
+      env.opened[#env.opened + 1] = spec
     end,
   }
+  view.load_ui = function()
+    return true, fake_ui
+  end
   -- The converter job: records the args, answers at once (or later, with env.hold) and can be killed.
   view.spawn = function(_, args, timeout, on_done)
     env.ran[#env.ran + 1] = args
@@ -167,10 +186,22 @@ local function stub()
   config.resolve { data_dir = env.dir }
 end
 
+local function stub_features()
+  view.load_ui = function()
+    return true,
+      {
+        features = { app_mdview = false },
+        app = function(spec)
+          env.opened[#env.opened + 1] = spec
+        end,
+      }
+  end
+end
+
 local function unstub()
   view.kill_fetches()
-  view.load_opentui, vim.ui.select, vim.ui.open, vim.notify, view.spawn =
-    env.saved.opentui, env.saved.select, env.saved.open, env.saved.notify, env.saved.spawn
+  view.load_opentui, view.load_ui, vim.ui.select, vim.ui.open, vim.notify, view.spawn =
+    env.saved.opentui, env.saved.ui, env.saved.select, env.saved.open, env.saved.notify, env.saved.spawn
   config.resolve {}
 end
 
@@ -199,19 +230,22 @@ describe("cache miss", function()
     eq(30000, env.timeout)
     eq({ "# SC2086", "", "body", "" }, vim.fn.readfile(env.dir .. "/SC2086.md", "b"))
     eq(1, #env.opened)
-    local args = env.opened[1].args
-    eq("md view", args[1])
-    eq(env.dir .. "/SC2086.md", args[2].file)
-    eq("SC2086", args[2].title)
-    eq(nil, args[2].url)
-    eq(nil, args[2].cache)
-    eq("SC2086", env.opened[1].opts.title)
+    local spec = env.opened[1]
+    eq(view.ENTRY, spec.entry)
+    eq("shellcheck-md.page", spec.id)
+    eq({ md = "# SC2086\n\nbody", title = "SC2086", url = URL }, spec.args)
+    eq("SC2086", spec.title)
+    eq({ "browser", "link" }, vim.tbl_keys(spec.handlers) and (function()
+      local k = vim.tbl_keys(spec.handlers)
+      table.sort(k)
+      return k
+    end)())
     eq({}, env.browser)
   end)
 
   case("accepts a bare number", function()
     sc.open(2086)
-    eq(env.dir .. "/SC2086.md", env.opened[1].args[2].file)
+    eq("# SC2086\n\nbody", env.opened[1].args.md)
   end)
 
   case("tells the user it is fetching", function()
@@ -344,7 +378,7 @@ describe("cache hit", function()
     sc.open "SC2086"
     eq({}, env.ran)
     eq(1, #env.opened)
-    eq(env.dir .. "/SC2086.md", env.opened[1].args[2].file)
+    eq("# cached", env.opened[1].args.md)
     eq({ "# cached" }, vim.fn.readfile(env.dir .. "/SC2086.md"))
   end)
 
@@ -379,12 +413,46 @@ describe("cache hit", function()
 end)
 
 describe("rendering options", function()
-  case("passes extra view flags and float size", function()
+  case("passes the float size", function()
     vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
-    config.resolve { data_dir = env.dir, view_flags = { truecolor = true }, float = { width = 0.5 } }
+    config.resolve { data_dir = env.dir, float = { width = 0.5, height = 20 } }
     sc.open "SC2086"
-    eq(true, env.opened[1].args[2].truecolor)
-    eq(0.5, env.opened[1].opts.width)
+    eq(0.5, env.opened[1].width)
+    eq(20, env.opened[1].height)
+  end)
+
+  case("the page app's handlers: o opens the page, a web link opens, a relative link says why not", function()
+    vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
+    sc.open "SC2086"
+    local h = env.opened[1].handlers
+    eq({ ok = true }, h.browser {})
+    eq({ ok = true }, h.link { href = "https://example.com/a" })
+    eq({ URL, "https://example.com/a" }, env.browser)
+    local r = h.link { href = "index.html" }
+    ok(r.error:find "cannot follow index.html", vim.inspect(r))
+    ok(h.link({}).error:find "cannot follow nil")
+  end)
+
+  case("a core without app_mdview opens the browser and says why", function()
+    env.old_core = true
+    stub_features()
+    vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
+    sc.open "SC2086"
+    eq({}, env.opened)
+    eq({ URL }, env.browser)
+    ok(env.notes[1][1]:find "no app_mdview", vim.inspect(env.notes))
+  end)
+
+  case("opentui.open is never called, on the app path or on an old core", function()
+    vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
+    sc.open "SC2086"
+    eq(1, #env.opened)
+    env.opened, env.browser = {}, {}
+    env.old_core = true
+    stub_features()
+    sc.open "SC2086"
+    eq({}, env.opened)
+    eq({ URL }, env.browser)
   end)
 
   case("non-shellcheck urls open in the browser", function()
@@ -403,17 +471,73 @@ describe("failure paths", function()
     eq(1, #env.selects)
   end)
 
-  case("a missing binary is explained with the browser offer, no traceback", function()
+  case("a missing binary opens the wiki URL in the browser and says why, no prompt, no traceback", function()
     env.binary_missing = true
-    env.choose = "Open in browser"
     local ok_, err = pcall(sc.open, "SC2086")
     ok(ok_, tostring(err))
     eq({}, env.opened)
     eq({}, env.ran)
-    ok(errors()[1][1]:find "binary is not available", vim.inspect(env.notes))
-    ok(errors()[1][1]:find "OpenTUI build")
-    ok(env.selects[1].prompt:find "binary is not available", "the reason stays on screen in the prompt")
     eq({ URL }, env.browser)
+    eq(0, #env.selects)
+    local note = env.notes[1]
+    eq(vim.log.levels.WARN, note[2])
+    ok(note[1]:find "no opentui binary", vim.inspect(env.notes))
+    ok(note[1]:find "OpenTUI build" and note[1]:find "is missing", vim.inspect(env.notes))
+  end)
+
+  case("ensure's why reaches the message", function()
+    env.binary_missing = true
+    env.why = "bun is not installed"
+    sc.open "SC2086"
+    ok(env.notes[1][1]:find "bun is not installed", vim.inspect(env.notes))
+    eq({ URL }, env.browser)
+  end)
+
+  case("a core that says why (ensure_why) is believed: no lookup of the binary", function()
+    env.binary_missing = true
+    env.features.ensure_why = true
+    env.why = "the binary /x/opentui-nvim does not exist. Run :OpenTUI build"
+    sc.open "SC2086"
+    ok(env.notes[1][1]:find "the binary /x/opentui%-nvim does not exist", vim.inspect(env.notes))
+    eq(0, env.bin_calls, "the plugin looked the binary up itself")
+    eq(1, select(2, env.notes[1][1]:gsub("OpenTUI build", "")), "the hint is said once: " .. env.notes[1][1])
+    eq({ URL }, env.browser)
+    eq(0, #env.selects)
+  end)
+
+  case("ensure_why without a reason still opens the browser, and still does not look", function()
+    env.binary_missing = true
+    env.features.ensure_why = true
+    sc.open "SC2086"
+    ok(env.notes[1][1]:find "no opentui binary", vim.inspect(env.notes))
+    eq(0, env.bin_calls)
+    eq({ URL }, env.browser)
+  end)
+
+  case("an older core (no ensure_why) is still asked about its binary", function()
+    env.binary_missing = true
+    sc.open "SC2086"
+    eq(1, env.bin_calls)
+    ok(env.notes[1][1]:find "/no/such/opentui%-nvim is missing", vim.inspect(env.notes))
+  end)
+
+  case("without a binary a cached page is not shown either: the browser opens", function()
+    env.binary_missing = true
+    vim.fn.writefile({ "# cached" }, env.dir .. "/SC2086.md")
+    sc.open "SC2086"
+    eq({}, env.opened)
+    eq({ URL }, env.browser)
+  end)
+
+  case("why_unavailable names a missing binary by its path", function()
+    local why = view.why_unavailable {
+      bin = function()
+        return "/no/such/opentui-nvim"
+      end,
+    }
+    ok(why:find "/no/such/opentui%-nvim is missing", why)
+    eq("because", view.why_unavailable({}, "because"))
+    eq("it could not be built", view.why_unavailable {})
   end)
 
   case("an ensure that throws is reported, not raised", function()
@@ -432,31 +556,20 @@ describe("failure paths", function()
     eq(1, #env.selects)
   end)
 
-  case("a viewer exit code other than 0 offers the browser", function()
+  case("an app that closes with an error offers the browser; a normal close says nothing", function()
     vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
     sc.open "SC2086"
-    env.opened[1].opts.on_exit(1)
-    ok(errors()[1][1]:find "exited with code 1", vim.inspect(env.notes))
+    env.opened[1].on_close "quit"
+    eq({}, env.notes)
+    env.opened[1].on_close "error"
+    ok(errors()[1][1]:find "the viewer stopped", vim.inspect(env.notes))
     eq(1, #env.selects)
   end)
 
   case("a viewer that cannot start is reported", function()
     vim.fn.writefile({ "# c" }, env.dir .. "/SC2086.md")
-    local real = view.load_opentui
-    view.load_opentui = function()
-      return true,
-        {
-          argv = function() end,
-          ensure = function(cb)
-            cb(true)
-          end,
-          open = function()
-            error "boom"
-          end,
-        }
-    end
+    env.app_throws = true
     sc.open "SC2086"
-    view.load_opentui = real
     ok(errors()[1][1]:find "could not start the viewer", vim.inspect(env.notes))
   end)
 
@@ -470,7 +583,7 @@ end)
 describe("command", function()
   case(":ShellcheckMd takes a code", function()
     require("shellcheck-md.commands").dispatch({ "2086" }, false)
-    eq(env.dir .. "/SC2086.md", env.opened[1].args[2].file)
+    eq("# SC2086\n\nbody", env.opened[1].args.md)
     eq(1, #env.ran)
   end)
 

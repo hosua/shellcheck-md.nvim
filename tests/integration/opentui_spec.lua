@@ -1,9 +1,9 @@
 -- Against the real opentui.nvim binary and a throwaway XDG_DATA_HOME (the Makefile sets one):
---   * the argv this plugin builds is what `html2md` and `md view` accept
+--   * the argv this plugin builds is what `html2md` accepts
 --   * a miss really runs the binary (against a local http server, no internet), writes
 --     <data_dir>/<name>.md atomically, then opens --file; a hit skips the run
 --   * a cross-host redirect and a refused connection map to the right messages
--- opentui.open stays stubbed (it needs a terminal); the smoke covers the real float.
+-- ui.app stays stubbed (it needs a terminal); the frames and the smoke cover the real window.
 local ok_load, opentui = pcall(require, "opentui")
 local config = require "shellcheck-md.config"
 local rules = require "shellcheck-md.rules"
@@ -33,19 +33,20 @@ local function start_server()
   return server_port
 end
 
-local real_open, real_ensure, opened
+local ui = require "opentui.ui"
+local real_app, real_ensure, opened
 local function stub_ui()
-  real_open, real_ensure = opentui.open, opentui.ensure
+  real_app, real_ensure = ui.app, opentui.ensure
   opened = {}
-  opentui.open = function(args, o)
-    opened[#opened + 1] = { args = args, opts = o }
+  ui.app = function(spec)
+    opened[#opened + 1] = { spec = spec }
   end
   opentui.ensure = function(cb)
     cb(true)
   end
 end
 local function unstub_ui()
-  opentui.open, opentui.ensure = real_open, real_ensure
+  ui.app, opentui.ensure = real_app, real_ensure
 end
 
 local function wait_for(cond)
@@ -58,7 +59,8 @@ describe("real opentui", function()
     ok(vim.fn.executable(opentui.bin()) == 1, "build it first: make build in opentui.nvim")
   end)
 
-  it("builds the argv html2md and md view accept", function()
+  it("builds the argv html2md accepts, and the core can show an app on MdView", function()
+    ok(ui.features.app_mdview, "opentui.nvim has no app_mdview")
     local fetch = opentui.argv("html2md", { url = "https://x/y", redirects = "same-origin" })
     eq("html2md", fetch[1])
     ok(
@@ -67,8 +69,7 @@ describe("real opentui", function()
     )
     local help = opentui.run { "html2md", "--help" }
     ok(help and help:find "%-%-redirects", help)
-    local mv = opentui.run { "md", "view", "--help" }
-    ok(mv and mv:find "%-%-file FILE" and mv:find "%-%-title T", mv)
+    ok(vim.uv.fs_stat(viewm.ENTRY), viewm.ENTRY)
   end)
 end)
 
@@ -93,9 +94,9 @@ describe("miss and hit with the real binary", function()
       return #opened == 1
     end)
     eq(1, #opened)
-    eq({ "md", "view" }, { opened[1].args[1], opened[1].args[2] })
-    ok(vim.tbl_contains(opened[1].args, "--file=" .. file), vim.inspect(opened[1].args))
-    ok(vim.tbl_contains(opened[1].args, "--title=page"), vim.inspect(opened[1].args))
+    eq(viewm.ENTRY, opened[1].spec.entry)
+    eq("page", opened[1].spec.args.title)
+    ok(opened[1].spec.args.md:find "## Local page", opened[1].spec.args.md)
     local text = table.concat(vim.fn.readfile(file), "\n")
     ok(text:find "## Local page", text)
     eq({ file }, vim.fn.glob(config.data_dir() .. "/*", false, true), "no temp files left")
@@ -208,7 +209,8 @@ describe("miss and hit with the real binary", function()
     wait_for(function()
       return #opened == 1
     end)
-    ok(vim.tbl_contains(opened[1].args, "--file=" .. config.data_dir() .. "/SC2086.md"), vim.inspect(opened[1].args))
+    eq("# seeded", opened[1].spec.args.md)
+    eq("SC2086", opened[1].spec.title)
     unstub_ui()
   end)
 end)

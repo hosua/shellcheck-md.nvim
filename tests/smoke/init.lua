@@ -16,7 +16,15 @@ vim.deprecate = function(name, ...)
 end
 vim.cmd "runtime plugin/shellcheck-md.lua"
 vim.cmd "runtime plugin/opentui.lua"
-require("opentui").setup { auto_build = false }
+-- SCMD_BIN points opentui at another binary (a missing one, to see the browser fallback);
+-- SCMD_OPENED records what vim.ui.open was asked for instead of launching a browser.
+require("opentui").setup { auto_build = false, bin = (vim.env.SCMD_BIN or "") ~= "" and vim.env.SCMD_BIN or nil }
+if (vim.env.SCMD_OPENED or "") ~= "" then
+  vim.ui.open = function(url)
+    vim.fn.writefile({ url }, vim.env.SCMD_OPENED, "a")
+    return { wait = function() end }, nil
+  end
+end
 require("shellcheck-md").setup {}
 local fallback_hit = false
 vim.keymap.set(
